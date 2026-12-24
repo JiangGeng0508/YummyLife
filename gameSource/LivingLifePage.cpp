@@ -6510,6 +6510,31 @@ ObjectAnimPack LivingLifePage::drawLiveObject(
 
 
 
+static doublePair zoomHudPosition( doublePair inPos ) {
+    double zoom = HetuwMod::zoomScale;
+    doublePair center = lastScreenViewCenter;
+    double bottom = center.y -
+        ( HetuwMod::viewHeight / 2.0 - HetuwMod::panelOffsetY );
+    return { center.x + ( inPos.x - center.x ) * zoom,
+             bottom + ( inPos.y - bottom ) * zoom };
+    }
+
+
+static doublePair unzoomHudPosition( doublePair inPos ) {
+    double zoom = HetuwMod::zoomScale;
+    doublePair center = lastScreenViewCenter;
+    double bottom = center.y -
+        ( HetuwMod::viewHeight / 2.0 - HetuwMod::panelOffsetY );
+    return { center.x + ( inPos.x - center.x ) / zoom,
+             bottom + ( inPos.y - bottom ) / zoom };
+    }
+
+
+static void drawZoomedHudSprite( SpriteHandle inSprite, doublePair inPos ) {
+    drawSprite( inSprite, zoomHudPosition( inPos ), HetuwMod::zoomScale );
+    }
+
+
 void LivingLifePage::drawHungerMaxFillLine( doublePair inAteWordsPos,
                                             int inMaxFill,
                                             SpriteHandle *inBarSprites,
@@ -6528,9 +6553,8 @@ void LivingLifePage::drawHungerMaxFillLine( doublePair inAteWordsPos,
     barPos.x += 30 * inMaxFill;
 
     if( ! inSkipBar ) {    
-        drawSprite( inBarSprites[ inMaxFill %
-                                  NUM_HUNGER_DASHES ], 
-                    barPos );
+        drawZoomedHudSprite( inBarSprites[ inMaxFill %
+                                          NUM_HUNGER_DASHES ], barPos );
         }
     
 
@@ -6554,9 +6578,8 @@ void LivingLifePage::drawHungerMaxFillLine( doublePair inAteWordsPos,
         //drawPos.x += dashRandSource.getRandomBoundedInt( -2, 2 );
         //drawPos.y += dashRandSource.getRandomBoundedInt( -1, 1 );
         
-        drawSprite( inDashSprites[ numDashes %
-                                   NUM_HUNGER_DASHES ], 
-                    drawPos );
+        drawZoomedHudSprite( inDashSprites[ numDashes %
+                                            NUM_HUNGER_DASHES ], drawPos );
         dashPos.x -= 15;
         //numDashes += dashRandSource.getRandomBoundedInt( 1, 10 );
         numDashes += 1;
@@ -6569,9 +6592,8 @@ void LivingLifePage::drawHungerMaxFillLine( doublePair inAteWordsPos,
             
     // draw one more to connect to bar
     dashPos.x = barPos.x + 6;
-    drawSprite( inDashSprites[ numDashes %
-                               NUM_HUNGER_DASHES ], 
-                dashPos );
+    drawZoomedHudSprite( inDashSprites[ numDashes %
+                                        NUM_HUNGER_DASHES ], dashPos );
     }
 
 
@@ -11365,10 +11387,15 @@ void LivingLifePage::draw( doublePair inViewCenter,
 
     // info panel at bottom, over top of all the other slips
     setDrawColor( 1, 1, 1, 1 );
+    double pencilScale = pencilFont->hetuwGetScaleFactor();
+    double erasedPencilScale = pencilErasedFont->hetuwGetScaleFactor();
+    pencilFont->hetuwSetScaleFactor( pencilScale * HetuwMod::zoomScale );
+    pencilErasedFont->hetuwSetScaleFactor(
+        erasedPencilScale * HetuwMod::zoomScale );
     doublePair panelPos = lastScreenViewCenter;
     panelPos.y -= 242 + 32 + 16 + 6;
 	panelPos.y -= HetuwMod::panelOffsetY;
-    drawSprite( mGuiPanelSprite, panelPos );
+    drawZoomedHudSprite( mGuiPanelSprite, panelPos );
 
     if( ourLiveObject != NULL &&
         ourLiveObject->dying  &&
@@ -11377,7 +11404,7 @@ void LivingLifePage::draw( doublePair inViewCenter,
         doublePair bloodPos = panelPos;
         bloodPos.y -= 32;
         bloodPos.x -= 32;
-        drawSprite( mGuiBloodSprite, bloodPos );
+        drawZoomedHudSprite( mGuiBloodSprite, bloodPos );
         toggleMultiplicativeBlend( false );
         }
     
@@ -11399,10 +11426,10 @@ void LivingLifePage::draw( doublePair inViewCenter,
         // show as a sigil to right of temp meter
         doublePair curseTokenPos = { lastScreenViewCenter.x + 621, 
                                      lastScreenViewCenter.y - 316 - HetuwMod::panelOffsetY };
-        curseTokenFont->drawString( "C", curseTokenPos, alignCenter );
-        curseTokenFont->drawString( "+", curseTokenPos, alignCenter );
+        curseTokenFont->drawString( "C", zoomHudPosition( curseTokenPos ), alignCenter );
+        curseTokenFont->drawString( "+", zoomHudPosition( curseTokenPos ), alignCenter );
         curseTokenPos.x += 6;
-        curseTokenFont->drawString( "X", curseTokenPos, alignCenter );
+        curseTokenFont->drawString( "X", zoomHudPosition( curseTokenPos ), alignCenter );
         
         
         // for now, we receive at most one update per life, so
@@ -11415,7 +11442,7 @@ void LivingLifePage::draw( doublePair inViewCenter,
             
             char *pointString = autoSprintf( "%d", 
                                              ourLiveObject->excessCursePoints );
-            pencilFont->drawString( pointString, pointsPos, alignCenter );
+            pencilFont->drawString( pointString, zoomHudPosition( pointsPos ), alignCenter );
             delete [] pointString;
             }
         
@@ -11428,17 +11455,17 @@ void LivingLifePage::draw( doublePair inViewCenter,
                                lastScreenViewCenter.y - 334 - HetuwMod::panelOffsetY };
         
             pos.x += i * 30;
-            drawSprite( 
+            drawZoomedHudSprite(
                     mHungerBoxSprites[ i % NUM_HUNGER_BOX_SPRITES ], 
                     pos );
                 
             if( i < ourLiveObject->foodStore ) {                
-                drawSprite( 
+                drawZoomedHudSprite(
                     mHungerBoxFillSprites[ i % NUM_HUNGER_BOX_SPRITES ], 
                     pos );
                 }
             else if( i < ourLiveObject->maxFoodStore ) {
-                drawSprite( 
+                drawZoomedHudSprite(
                     mHungerBoxFillErasedSprites[ i % NUM_HUNGER_BOX_SPRITES ], 
                     pos );
                 }
@@ -11449,12 +11476,12 @@ void LivingLifePage::draw( doublePair inViewCenter,
                                lastScreenViewCenter.y - 334 - HetuwMod::panelOffsetY };
             
             pos.x += i * 30;
-            drawSprite( 
+            drawZoomedHudSprite(
                 mHungerBoxErasedSprites[ i % NUM_HUNGER_BOX_SPRITES ], 
                 pos );
             
             if( i < ourLiveObject->maxFoodStore ) {
-                drawSprite( 
+                drawZoomedHudSprite(
                     mHungerBoxFillErasedSprites[ i % NUM_HUNGER_BOX_SPRITES ], 
                     pos );
                 }
@@ -11506,7 +11533,7 @@ void LivingLifePage::draw( doublePair inViewCenter,
             // no sub pixel positions
             pos2.x = round( pos2.x );
 
-            drawSprite( mTempArrowErasedSprites[a->i], pos2 );
+            drawZoomedHudSprite( mTempArrowErasedSprites[a->i], pos2 );
             }
         toggleAdditiveTextureColoring( false );
         
@@ -11519,7 +11546,7 @@ void LivingLifePage::draw( doublePair inViewCenter,
         // no sub pixel positions
         pos.x = round( pos.x );
         
-        drawSprite( mTempArrowSprites[mCurrentArrowI], pos );
+        drawZoomedHudSprite( mTempArrowSprites[mCurrentArrowI], pos );
         
         toggleMultiplicativeBlend( false );
         
@@ -11537,6 +11564,7 @@ void LivingLifePage::draw( doublePair inViewCenter,
 
         doublePair yumPos = { lastScreenViewCenter.x - 480, 
                               lastScreenViewCenter.y - 313 - HetuwMod::panelOffsetY };
+        yumPos = zoomHudPosition( yumPos );
         
         setDrawColor( 0, 0, 0, 1 );
         if( mYumBonus > 0 ) {    
@@ -11640,7 +11668,7 @@ void LivingLifePage::draw( doublePair inViewCenter,
 
         char overTempMeter = false;
         
-        doublePair mousePos = { lastMouseX, lastMouseY };
+        doublePair mousePos = unzoomHudPosition( { lastMouseX, lastMouseY } );
         
         if( mousePos.y < tipPos.y + 13 &&
             mousePos.x > tipPos.x + 480 &&
@@ -12291,6 +12319,9 @@ void LivingLifePage::draw( doublePair inViewCenter,
             drawMessage( "bugMessage2", messagePos );
             }
         }
+
+    pencilFont->hetuwSetScaleFactor( pencilScale );
+    pencilErasedFont->hetuwSetScaleFactor( erasedPencilScale );
 
 	HetuwMod::livingLifeDraw();
     YummyLife::livingLifeDraw();
