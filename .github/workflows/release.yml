@@ -102,10 +102,14 @@ jobs:
           echo "ahap_ref=$(latest ${{ env.AHAP_DATA_REPO }} ${{ env.AHAP_TAG_PREFIX }})" >> $GITHUB_OUTPUT
           cat $GITHUB_OUTPUT
 
-  build-linux:
+  build-desktop:
     needs: check
     if: needs.check.outputs.needed == 'true'
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [linux, windows]
     env:
       # marks the window title
       PREVIEW_BUILD: ${{ inputs.preview_release }}
@@ -142,95 +146,17 @@ jobs:
           wget -O dev_patch.patch "${{ inputs.dev_patch_url }}"
           git apply --ignore-whitespace dev_patch.patch
 
-      - name: Build Scripts
+      - name: Build client, editor and server
         run: |
-          ./build.sh release linux windows game editor server
+          ./build.sh release "${{ matrix.platform }}" game editor server
 
       # Must come after build.sh: a release build wipes relbuild/ before it starts
       - name: Package full folders
         run: |
           set -e
           for game in ohol ahap; do
-            for platform in linux windows; do
-              ./yummyLifeBuildScripts/makeReleaseFolder.sh \
-                "${{ needs.check.outputs.tag }}" "$platform" "$game"
-            done
-          done
-
-      - name: Package server folders
-        run: |
-          set -e
-          for game in ohol ahap; do
-            for platform in linux windows; do
-              ./yummyLifeBuildScripts/makeServerFolder.sh \
-                "${{ needs.check.outputs.tag }}" "$platform" "$game"
-            done
-          done
-
-      - name: Upload Linux and Windows artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: release-linux-windows
-          # The zips are already compressed, so re-compressing them into the
-          # artifact just burns minutes
-          compression-level: 0
-          path: |
-            ./relbuild/YummyLife_linux
-            ./relbuild/YummyLife_windows.exe
-            ./relbuild/YummyEditor_linux
-            ./relbuild/YummyEditor_windows.exe
-            ./relbuild/OneLifeServer_linux
-            ./relbuild/OneLifeServer_windows.exe
-            ./relbuild/release/*.zip
-          if-no-files-found: error
-
-  build-macos:
-    needs: check
-    if: needs.check.outputs.needed == 'true'
-    runs-on: macos-latest
-    env:
-      # marks the window title
-      PREVIEW_BUILD: ${{ inputs.preview_release }}
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Checkout OHOL data
-        uses: actions/checkout@v4
-        with:
-          repository: ${{ env.OHOL_DATA_REPO }}
-          ref: ${{ needs.check.outputs.ohol_ref }}
-          path: dataRepos/OneLifeData7
-          fetch-depth: 1
-
-      - name: Checkout AHAP data
-        uses: actions/checkout@v4
-        with:
-          repository: ${{ env.AHAP_DATA_REPO }}
-          ref: ${{ needs.check.outputs.ahap_ref }}
-          path: dataRepos/AnotherPlanetData
-          fetch-depth: 1
-
-      # The Darwin branch of this script is brew (including libpng, which the
-      # editor target needs) plus the vendored headers
-      - name: Packages and libraries
-        run: cd yummyLifeBuildScripts && ./setup-libs.sh
-
-      - name: Apply Dev Patch (if exist)
-        if: ${{ inputs.dev_patch_url != '' }}
-        run: |
-          curl -L -o dev_patch.patch "${{ inputs.dev_patch_url }}"
-          git apply --ignore-whitespace dev_patch.patch
-
-      - name: Build Scripts
-        run: |
-          ./build.sh release mac game editor server
-
-      - name: Package full folders
-        run: |
-          set -e
-          for game in ohol ahap; do
             ./yummyLifeBuildScripts/makeReleaseFolder.sh \
-              "${{ needs.check.outputs.tag }}" mac "$game"
+              "${{ needs.check.outputs.tag }}" "${{ matrix.platform }}" "$game"
           done
 
       - name: Package server folders
@@ -238,19 +164,21 @@ jobs:
           set -e
           for game in ohol ahap; do
             ./yummyLifeBuildScripts/makeServerFolder.sh \
-              "${{ needs.check.outputs.tag }}" mac "$game"
+              "${{ needs.check.outputs.tag }}" "${{ matrix.platform }}" "$game"
           done
 
-      - name: Upload macOS artifact
+      - name: Upload ${{ matrix.platform }} artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: release-macos
+          name: release-${{ matrix.platform }}
+          # The zips are already compressed, so re-compressing them into the
+          # artifact just burns minutes
           compression-level: 0
           path: |
-            ./relbuild/YummyLife_mac.zip
-            ./relbuild/YummyEditor_mac.zip
-            ./relbuild/OneLifeServer_macos
-            ./relbuild/release/*.zip
+            ./relbuild/YummyLife_${{ matrix.platform }}*
+            ./relbuild/YummyEditor_${{ matrix.platform }}*
+            ./relbuild/OneLifeServer_${{ matrix.platform }}*
+            ./relbuild/release/*_${{ matrix.platform }}.zip
           if-no-files-found: error
 
   # One APK for every game: the phone downloads the OHOL, AHAP or 2HOL data itself
@@ -315,47 +243,8 @@ jobs:
           path: ./relbuild/YummyLife_android.apk
           if-no-files-found: error
 
-  # Unsigned, for AltStore and the like. release-ios.yml sends the signed one to Apple
-  build-ios:
-    needs: check
-    if: needs.check.outputs.needed == 'true'
-    runs-on: macos-latest
-    env:
-      PREVIEW_BUILD: ${{ inputs.preview_release }}
-    steps:
-      - uses: actions/checkout@v4
-
-      # Like Android's: the versions are in build.sh, so any change to it starts a new cache
-      - name: Cache iOS dependencies
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/yl-ios/sdl3
-            ~/yl-ios/openssl
-          key: ios-deps-${{ hashFiles('ios/build.sh') }}
-
-      - name: Libraries
-        run: cd yummyLifeBuildScripts && ./setup-libs.sh
-
-      - name: Apply Dev Patch (if exist)
-        if: ${{ inputs.dev_patch_url != '' }}
-        run: |
-          curl -L -o dev_patch.patch "${{ inputs.dev_patch_url }}"
-          git apply --ignore-whitespace dev_patch.patch
-
-      - name: Build
-        run: ./ios/build.sh rel
-
-      - name: Upload iOS artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: release-ios
-          compression-level: 0
-          path: ./relbuild/YummyLife_ios.ipa
-          if-no-files-found: error
-
   release:
-    needs: [check, build-linux, build-macos, build-android, build-ios]
+    needs: [check, build-desktop, build-android]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -369,8 +258,6 @@ jobs:
           path: ./artifacts
 
       - name: Build release notes
-        env:
-          TESTFLIGHT_URL: ${{ vars.TESTFLIGHT_URL }}
         run: |
           ./yummyLifeBuildScripts/makeReleaseNotes.sh \
             "${{ needs.check.outputs.tag }}" \

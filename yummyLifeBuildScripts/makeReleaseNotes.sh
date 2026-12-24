@@ -14,9 +14,6 @@ ART_DIR=$2
 REPO=$3
 PREVIEW=${4:-false}
 
-# TESTFLIGHT_URL in the environment is the app's public TestFlight link. The release
-# workflow takes it from the repo variable of that name
-
 if [ -z "$TAG" ] || [ -z "$ART_DIR" ] || [ -z "$REPO" ]; then
   echo "Usage: $0 <tag> <artifact-dir> <owner/repo> [preview]" >&2
   exit 1
@@ -104,7 +101,6 @@ EOT
 
 row "Windows" "YummyLife_windows.exe" "run it in place"
 row "Linux"   "YummyLife_linux"       "\`chmod +x\` then run"
-row "macOS"   "YummyLife_mac.zip"     "unzip to get \`YummyLife.app\` — see note below"
 
 cat <<'EOT'
 
@@ -120,11 +116,6 @@ app when it asks. The app downloads the OHOL, AHAP or 2HOL data itself when you 
 EOT
 
 row "Android" "YummyLife_android.apk" "installs over an older version, settings stay"
-if [ -n "$TESTFLIGHT_URL" ]; then
-  echo "| iOS | [Find it on TestFlight]($TESTFLIGHT_URL) | — | iPhone and iPad |"
-else
-  echo "| iOS | Not Avaliable on TestFlight | — | iPhone and iPad |"
-fi
 
 cat <<'EOT'
 
@@ -140,7 +131,6 @@ EOT
 
 row "Windows" "YummyEditor_windows.exe" "run it in place"
 row "Linux"   "YummyEditor_linux"       "\`chmod +x\` then run"
-row "macOS"   "YummyEditor_mac.zip"     "unzip to get \`YummyEditor.app\` — see note below"
 
 cat <<'EOT'
 
@@ -156,7 +146,6 @@ EOT
 
 row "Windows" "YummyLife_OHOL_windows.zip" "run \`YummyLife_windows.exe\`"
 row "Linux"   "YummyLife_OHOL_linux.zip"   "run \`./YummyLife_linux\`"
-row "macOS"   "YummyLife_OHOL_mac.zip"     "keep the \`.app\` in the folder — see note below"
 
 cat <<'EOT'
 
@@ -170,7 +159,6 @@ EOT
 
 row "Windows" "YummyLife_AHAP_windows.zip" "run \`YummyLife_windows.exe\`"
 row "Linux"   "YummyLife_AHAP_linux.zip"   "run \`./YummyLife_linux\`"
-row "macOS"   "YummyLife_AHAP_mac.zip"     "keep the \`.app\` in the folder — see note below"
 
 cat <<'EOT'
 
@@ -189,18 +177,8 @@ EOT
 
 serverRow "Windows" "OneLifeServer_windows.exe" "YummyLifeServer_OHOL_windows.zip" "YummyLifeServer_AHAP_windows.zip"
 serverRow "Linux"   "OneLifeServer_linux"       "YummyLifeServer_OHOL_linux.zip"   "YummyLifeServer_AHAP_linux.zip"
-serverRow "macOS"   "OneLifeServer_macos"       "YummyLifeServer_OHOL_mac.zip"     "YummyLifeServer_AHAP_mac.zip"
 
 cat <<'EOT'
 
 A server folder is not a game folder — keep it separate from a client install.
-
----
-
-**macOS first run.** The app is not notarized, so macOS refuses to open it until you
-clear the quarantine flag:
-
-```
-xattr -dr com.apple.quarantine YummyLife.app YummyEditor.app
-```
 EOT
