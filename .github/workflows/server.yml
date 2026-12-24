@@ -1,0 +1,52 @@
+name: Server Build
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - '.github/workflows/server.yml'
+      - 'server/**'
+      - 'gameSource/**'
+      - 'commonSource/**'
+      - 'minorGems/**'
+      - 'cmake/**'
+      - 'CMakeLists.txt'
+      - 'build.sh'
+      - 'mingw-cross-toolchain.cmake'
+      - 'yummyLifeBuildScripts/setup-libs.sh'
+  workflow_dispatch:
+
+concurrency:
+  group: server-build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [linux, windows]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            g++ make cmake libsdl1.2-dev libglu-dev libgl-dev libpng-dev \
+            g++-mingw-w64-i686-win32 curl libssl-dev libcurl4-openssl-dev wget zip
+
+      - name: Download build libraries
+        run: ./yummyLifeBuildScripts/setup-libs.sh
+
+      - name: Build ${{ matrix.platform }} server
+        run: ./build.sh release "${{ matrix.platform }}" server
+
+      - name: Upload server binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneLifeServer-${{ matrix.platform }}
+          compression-level: 0
+          path: ./relbuild/OneLifeServer_${{ matrix.platform }}*
+          if-no-files-found: error
