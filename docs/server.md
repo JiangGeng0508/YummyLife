@@ -39,3 +39,16 @@ leave it serving `displayID = -1`, which segfaults every client that connects.
 
 Note that a server folder is not a game folder: point it at your `YummyLife.app`
 folder and its `settings/` and `.db` files will collide with the client's.
+
+## Guest logins
+
+To let clients join without an email or account key, put `1` in
+`serverSettings/allowGuestLogins.ini`. Clients must also use a YummyLife build with
+guest support and put `1` in `settings/guestMode.ini`. The client creates and stores a
+random guest identity locally, then connects automatically. The server accepts that
+guest identity without the client-password and ticket-server checks while keeping
+those checks enabled for regular accounts.
+
+Guest identities are not authenticated. Anyone who knows a guest ID can use it, so
+they should not be treated as protected accounts. This setting only affects a server
+you operate. It does not enable guest access on the official game servers.

@@ -7,6 +7,7 @@
 #include <math.h>
 
 #ifdef _WIN32
+#include <windows.h>
 #define fseeko fseeko64
 #define ftello ftello64
 #endif
@@ -627,7 +628,15 @@ int LINEARDB3_open(
             fclose( inDB->file );
             fclose( tempFile );
             
-            if( rename( tempPath, inPath ) != 0 ) {
+#ifdef _WIN32
+            char replaceSucceeded = MoveFileExA(
+                tempPath, inPath,
+                MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH );
+#else
+            char replaceSucceeded = rename( tempPath, inPath ) == 0;
+#endif
+
+            if( ! replaceSucceeded ) {
                 printf( "Failed overwrite lineardb3 file %s with "
                         "truncation file %s\n", inPath, tempPath );
                 return 1;

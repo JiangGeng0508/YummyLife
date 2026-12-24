@@ -232,8 +232,22 @@ static unsigned int nextSequenceNumber = 1;
 
 static int requireClientPassword = 1;
 static int requireTicketServerCheck = 1;
+static int allowGuestLogins = 0;
 static char *clientPassword = NULL;
 static char *ticketServerURL = NULL;
+
+
+static char isGuestLoginEmail( const char *inEmail ) {
+    const char *prefix = "guest-";
+    const char *suffix = "@guest.yummylife.invalid";
+    size_t emailLength = strlen( inEmail );
+    size_t prefixLength = strlen( prefix );
+    size_t suffixLength = strlen( suffix );
+
+    return allowGuestLogins && emailLength > prefixLength + suffixLength &&
+        strncmp( inEmail, prefix, prefixLength ) == 0 &&
+        strcmp( inEmail + emailLength - suffixLength, suffix ) == 0;
+    }
 static char *reflectorURL = NULL;
 
 // larger of dataVersionNumber.txt or serverCodeVersionNumber.txt
@@ -20356,6 +20370,9 @@ int main( int inNumArgs, const char **inArgs ) {
     
     requireTicketServerCheck =
         SettingsManager::getIntSetting( "requireTicketServerCheck", 1 );
+
+    allowGuestLogins =
+        SettingsManager::getIntSetting( "allowGuestLogins", 0 );
     
     clientPassword = 
         SettingsManager::getStringSetting( "clientPassword" );
@@ -22140,7 +22157,10 @@ int main( int inNumArgs, const char **inArgs ) {
                                 
 
 
-                            if( requireClientPassword &&
+                            char guestLogin =
+                                isGuestLoginEmail( nextConnection->email );
+
+                            if( requireClientPassword && !guestLogin &&
                                 ! nextConnection->error  ) {
 
                                 char *trueHash = 
@@ -22160,7 +22180,7 @@ int main( int inNumArgs, const char **inArgs ) {
                                 delete [] trueHash;
                                 }
                             
-                            if( requireTicketServerCheck &&
+                            if( requireTicketServerCheck && !guestLogin &&
                                 ! nextConnection->error ) {
                                 
                                 char *encodedEmail =
@@ -22188,7 +22208,8 @@ int main( int inNumArgs, const char **inArgs ) {
 
                                 delete [] url;
                                 }
-                            else if( !requireTicketServerCheck &&
+                            else if( ( !requireTicketServerCheck ||
+                                       guestLogin ) &&
                                      !nextConnection->error ) {
                                 
                                 // let them in without checking

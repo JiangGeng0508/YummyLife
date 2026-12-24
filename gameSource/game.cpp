@@ -69,6 +69,7 @@ char tholCompat = false;
 #include "minorGems/system/Time.h"
 
 #include "minorGems/crypto/hashes/sha1.h"
+#include "minorGems/crypto/cryptoRandom.h"
 
 
 // static seed
@@ -150,6 +151,7 @@ CustomRandomSource randSource( 34957197 );
 // should we pull the map
 static char mapPullMode = 0;
 static char autoLogIn = 0;
+static char guestMode = 0;
 
 
 char loginEditOverride = false;
@@ -647,6 +649,55 @@ static char servicesInitDone = false;
 static char loadOverlayActive = false;
 
 
+static char prepareGuestLogin() {
+    char *guestID = SettingsManager::getStringSetting( "guestID" );
+    char validGuestID = guestID != NULL && strlen( guestID ) == 32;
+
+    if( validGuestID ) {
+        for( int i=0; i<32; i++ ) {
+            if( ! ( ( guestID[i] >= '0' && guestID[i] <= '9' ) ||
+                    ( guestID[i] >= 'a' && guestID[i] <= 'f' ) ) ) {
+                validGuestID = false;
+                break;
+                }
+            }
+        }
+
+    if( ! validGuestID ) {
+        unsigned char randomBytes[16];
+
+        if( ! getCryptoRandomBytes( randomBytes, 16 ) ) {
+            AppLog::error( "Could not generate a guest account ID" );
+            delete [] guestID;
+            return false;
+            }
+
+        const char hexDigits[] = "0123456789abcdef";
+        char generatedID[33];
+        for( int i=0; i<16; i++ ) {
+            generatedID[i * 2] = hexDigits[ randomBytes[i] >> 4 ];
+            generatedID[i * 2 + 1] = hexDigits[ randomBytes[i] & 0x0F ];
+            }
+        generatedID[32] = '\0';
+
+        SettingsManager::setSetting( "guestID", generatedID );
+        delete [] guestID;
+        guestID = stringDuplicate( generatedID );
+        }
+
+    char *guestEmail = autoSprintf( "guest-%s@guest.yummylife.invalid",
+                                    guestID );
+    delete [] guestID;
+
+    delete [] userEmail;
+    userEmail = guestEmail;
+
+    delete [] accountKey;
+    accountKey = stringDuplicate( "" );
+    return true;
+    }
+
+
 char gameLoadingFinished() {
     return loadingFinished;
     }
@@ -671,10 +722,14 @@ static void startupServicesInit() {
     
     mapPullMode = 
         SettingsManager::getIntSetting( "mapPullMode", 0 );
+    guestMode = SettingsManager::getIntSetting( "guestMode", 0 );
     autoLogIn = 
         SettingsManager::getIntSetting( "autoLogIn", 0 );
 
-    if( userEmail == NULL || accountKey == NULL ) {
+    if( guestMode ) {
+        autoLogIn = prepareGuestLogin();
+        }
+    else if( userEmail == NULL || accountKey == NULL ) {
         autoLogIn = false;
         }
     }
