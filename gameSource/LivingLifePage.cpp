@@ -3499,11 +3499,11 @@ LivingLifePage::LivingLifePage()
     
     
     mNotePaperHideOffset.x = -242;
-    mNotePaperHideOffset.y = -420 - HetuwMod::panelOffsetY;
+    mNotePaperHideOffset.y = -420;
 
 
     mHomeSlipHideOffset[0].x = 0;
-    mHomeSlipHideOffset[0].y = -360 - HetuwMod::panelOffsetY;
+    mHomeSlipHideOffset[0].y = -360;
     //mNotePaperHideOffset.x = -282; // vanilla
     //mNotePaperHideOffset.y = -420;
 
@@ -3521,7 +3521,7 @@ LivingLifePage::LivingLifePage()
 
     for( int i=0; i<NUM_YUM_SLIPS; i++ ) {    
         mYumSlipHideOffset[i].x = -140; // hetuw mod - vanilla is -600
-        mYumSlipHideOffset[i].y = -330 - HetuwMod::panelOffsetY;
+        mYumSlipHideOffset[i].y = -330;
         }
     
     mYumSlipHideOffset[2].x += 60; // hetuw mod - vanilla is 70
@@ -3535,10 +3535,10 @@ LivingLifePage::LivingLifePage()
 
     for( int i=0; i<3; i++ ) {    
         mHungerSlipShowOffsets[i].x = -540;
-        mHungerSlipShowOffsets[i].y = -250 - HetuwMod::panelOffsetY;
+        mHungerSlipShowOffsets[i].y = -250;
     
         mHungerSlipHideOffsets[i].x = -540;
-        mHungerSlipHideOffsets[i].y = -370 - HetuwMod::panelOffsetY;
+        mHungerSlipHideOffsets[i].y = -370;
         //mHungerSlipShowOffsets[i].x = -558; // vanilla
         //mHungerSlipShowOffsets[i].y = -250;
     
@@ -3580,11 +3580,8 @@ LivingLifePage::LivingLifePage()
         mHintSheetSprites[i] = loadSprite( name, false );
         delete [] name;
         
-        mHintHideOffset[i].x = 900 + HetuwMod::panelOffsetX;
-        mHintHideOffset[i].y = -370 - HetuwMod::panelOffsetY;
-		if (HetuwMod::zoomScale >= 2.0f) {
-			mHintHideOffset[i].y -= 60;
-		}
+        mHintHideOffset[i].x = 900;
+        mHintHideOffset[i].y = -370;
         
         mHintTargetOffset[i] = mHintHideOffset[i];
         mHintPosOffset[i] = mHintHideOffset[i];
@@ -3638,16 +3635,17 @@ LivingLifePage::LivingLifePage()
 
     for( int i=0; i<NUM_HINT_SHEETS; i++ ) {
         
-        mTutorialHideOffset[i].x = -914 - HetuwMod::panelOffsetX + HetuwMod::tutMessageOffsetX;
+        // Insets on the original 720-unit canvas, independent of world zoom.
+        mTutorialHideOffset[i].x = -914 + 101;
         mTutorialFlips[i] = false;
         
         if( i % 2 == 1 ) {
             // odd on right side of screen
-            mTutorialHideOffset[i].x = 914 + HetuwMod::panelOffsetX - HetuwMod::tutMessageOffsetX2;
+            mTutorialHideOffset[i].x = 914 - 223;
             mTutorialFlips[i] = true;
             }
         
-        mTutorialHideOffset[i].y = 430 + HetuwMod::panelOffsetY;
+        mTutorialHideOffset[i].y = 430;
         
         mTutorialTargetOffset[i] = mTutorialHideOffset[i];
         mTutorialPosOffset[i] = mTutorialHideOffset[i];
@@ -3658,9 +3656,9 @@ LivingLifePage::LivingLifePage()
         mTutorialMessage[i] = "";
 
 
-        mCravingHideOffset[i].x = -932 - HetuwMod::panelOffsetX;
+        mCravingHideOffset[i].x = -932;
         
-        mCravingHideOffset[i].y = -370 - HetuwMod::panelOffsetY;
+        mCravingHideOffset[i].y = -370;
         
         mCravingTargetOffset[i] = mCravingHideOffset[i];
         mCravingPosOffset[i] = mCravingHideOffset[i];
@@ -4409,9 +4407,10 @@ void LivingLifePage::drawChalkBackgroundString( doublePair inPos,
         firstLineY = lastScreenViewCenter.y + 330 + HetuwMod::panelOffsetY;
         }
     
-    if( inPos.y < lastScreenViewCenter.y - 280 - HetuwMod::panelOffsetY) {
-        // off bottom of screen
-        double lastLineY = lastScreenViewCenter.y - 280 - HetuwMod::panelOffsetY;
+    // Keep speech and cursor tooltips above the bottom paper at all zooms.
+    double lastLineY = lastScreenViewCenter.y - HetuwMod::viewHeight / 2.0
+        + HetuwMod::getBottomHudClearance() + 20 * scale;
+    if( inPos.y < lastLineY ) {
         
         firstLineY = lastLineY + ( lines->size() - 1 ) * lineSpacing;
         }
@@ -6510,29 +6509,82 @@ ObjectAnimPack LivingLifePage::drawLiveObject(
 
 
 
-static doublePair zoomHudPosition( doublePair inPos ) {
-    double zoom = HetuwMod::zoomScale;
-    doublePair center = lastScreenViewCenter;
-    double bottom = center.y -
-        ( HetuwMod::viewHeight / 2.0 - HetuwMod::panelOffsetY );
-    return { center.x + ( inPos.x - center.x ) * zoom,
-             bottom + ( inPos.y - bottom ) * zoom };
+void LivingLifePage::drawFoodMeter( LiveObject *player ) {
+    const HudLayout hud = HetuwMod::hudLayout();
+    const int capacity = player->foodCapacity;
+    if( capacity <= 0 ) return;  // No FX message yet.
+
+    ObjectRecord *held = player->holdingID > 0 && ! HetuwMod::takingPhoto
+        ? getObject( player->holdingID ) : NULL;
+    int value = held != NULL ? held->foodValue : 0;
+    const FoodPreview preview( player->foodStore, capacity, value );
+
+    // Preserve the pencil marks for previously filled / lost boxes. Tint
+    // only the empty boxes that this bite would fill, never the real ones.
+    setDrawColor( 1, 1, 1, 1 );
+    toggleMultiplicativeBlend( true );
+    int boxes = std::max( capacity, player->maxFoodCapacity );
+    for( int i=0; i<boxes; i++ ) {
+        int index = i % NUM_HUNGER_BOX_SPRITES;
+        doublePair pos = { -590.0 + i * 30, -334 };
+        hud.sprite( i < capacity ? mHungerBoxSprites[index]
+                                 : mHungerBoxErasedSprites[index], pos );
+        if( i < player->foodStore && i < capacity ) {
+            hud.sprite( mHungerBoxFillSprites[index], pos );
+            }
+        else if( preview.fills( i ) ) {
+            toggleAdditiveTextureColoring( true );
+            setDrawColor( 0.08, 0.60, 0.44, 1 );
+            hud.sprite( mHungerBoxFillSprites[index], pos );
+            toggleAdditiveTextureColoring( false );
+            setDrawColor( 1, 1, 1, 1 );
+            }
+        else if( i < player->maxFoodStore ) {
+            hud.sprite( mHungerBoxFillErasedSprites[index], pos );
+            }
+        }
+    toggleMultiplicativeBlend( false );
+
+    char amount[32];
+    snprintf( amount, sizeof( amount ), "%d/%d", player->foodStore, capacity );
+    if( player->foodStore + mYumBonus <= 2 ) setDrawColor( 0.67, 0.14, 0.08, 1 );
+    else setDrawColor( 0.13, 0.17, 0.18, 1 );
+    hud.text( handwritingFont, amount, { -449, -314 }, alignCenter, 66, 0.78 );
+
+    if( value <= 0 ) return;
+
+    // Use a dedicated line above the last meal. Measure the whole message
+    // together so long craving bonuses cannot run into the age readout.
+    // The food map is built after the first object bank sync.  The HUD can
+    // still be drawn during that short window, so do not index a missing or
+    // out-of-range map entry while the player is holding something.
+    const bool hasFoodMap = HetuwMod::becomesFoodID != NULL &&
+        player->holdingID > 0 && player->holdingID < HetuwMod::maxObjects;
+    bool craved = hasFoodMap && HetuwMod::currentCravingFoodID > 0 &&
+        HetuwMod::becomesFoodID[player->holdingID] == HetuwMod::currentCravingFoodID;
+    bool yum = hasFoodMap && HetuwMod::isYummy( player->holdingID );
+    char food[48], bonus[32];
+    if( preview.wasted > 0 ) {
+        snprintf( food, sizeof( food ), "+%d  (%d WASTED)", preview.gain, preview.wasted );
+        setDrawColor( 0.65, 0.22, 0.06, 1 );
+        }
+    else {
+        snprintf( food, sizeof( food ), "+%d", preview.gain );
+        setDrawColor( 0.05, 0.36, 0.25, 1 );
+        }
+    if( craved ) snprintf( bonus, sizeof( bonus ), "CRAVED +%d", HetuwMod::currentCravingBonus );
+    else snprintf( bonus, sizeof( bonus ), "%s", yum ? "YUM" : "MEH" );
+
+    double w = handwritingFont->measureString( food );
+    double total = w + 12 + handwritingFont->measureString( bonus );
+    double size = std::min( { (double)HetuwMod::getQolTextScale(), 0.78, 222 / total } );
+    hud.text( handwritingFont, food, { 8, -330 }, alignLeft, 0, size );
+    if( craved ) setDrawColor( 0.50, 0.12, 0.45, 1 );
+    else if( yum ) setDrawColor( 0.05, 0.36, 0.25, 1 );
+    else setDrawColor( 0.34, 0.30, 0.28, 1 );
+    hud.text( handwritingFont, bonus, { 8 + ( w + 12 ) * size, -330 }, alignLeft, 0, size );
     }
 
-
-static doublePair unzoomHudPosition( doublePair inPos ) {
-    double zoom = HetuwMod::zoomScale;
-    doublePair center = lastScreenViewCenter;
-    double bottom = center.y -
-        ( HetuwMod::viewHeight / 2.0 - HetuwMod::panelOffsetY );
-    return { center.x + ( inPos.x - center.x ) / zoom,
-             bottom + ( inPos.y - bottom ) / zoom };
-    }
-
-
-static void drawZoomedHudSprite( SpriteHandle inSprite, doublePair inPos ) {
-    drawSprite( inSprite, zoomHudPosition( inPos ), HetuwMod::zoomScale );
-    }
 
 
 void LivingLifePage::drawHungerMaxFillLine( doublePair inAteWordsPos,
@@ -6541,11 +6593,8 @@ void LivingLifePage::drawHungerMaxFillLine( doublePair inAteWordsPos,
                                             SpriteHandle *inDashSprites,
                                             char inSkipBar,
                                             char inSkipDashes ) {
-    
-    
-    
-    doublePair barPos = { lastScreenViewCenter.x - 590, 
-                          lastScreenViewCenter.y - 334 - HetuwMod::panelOffsetY };
+    const HudLayout hud = HetuwMod::hudLayout();
+    doublePair barPos = { -590, -334 };
     barPos.x -= 12;
     barPos.y -= 10;
     
@@ -6553,7 +6602,7 @@ void LivingLifePage::drawHungerMaxFillLine( doublePair inAteWordsPos,
     barPos.x += 30 * inMaxFill;
 
     if( ! inSkipBar ) {    
-        drawZoomedHudSprite( inBarSprites[ inMaxFill %
+        hud.sprite( inBarSprites[ inMaxFill %
                                           NUM_HUNGER_DASHES ], barPos );
         }
     
@@ -6578,7 +6627,7 @@ void LivingLifePage::drawHungerMaxFillLine( doublePair inAteWordsPos,
         //drawPos.x += dashRandSource.getRandomBoundedInt( -2, 2 );
         //drawPos.y += dashRandSource.getRandomBoundedInt( -1, 1 );
         
-        drawZoomedHudSprite( inDashSprites[ numDashes %
+        hud.sprite( inDashSprites[ numDashes %
                                             NUM_HUNGER_DASHES ], drawPos );
         dashPos.x -= 15;
         //numDashes += dashRandSource.getRandomBoundedInt( 1, 10 );
@@ -6592,7 +6641,7 @@ void LivingLifePage::drawHungerMaxFillLine( doublePair inAteWordsPos,
             
     // draw one more to connect to bar
     dashPos.x = barPos.x + 6;
-    drawZoomedHudSprite( inDashSprites[ numDashes %
+    hud.sprite( inDashSprites[ numDashes %
                                         NUM_HUNGER_DASHES ], dashPos );
     }
 
@@ -7164,10 +7213,11 @@ static const char *personHintEverDrawnKey[2] = { "", "" };
 
 
 void LivingLifePage::drawHomeSlip( doublePair inSlipPos, int inIndex ) {
+    const HudLayout hud = HetuwMod::hudLayout();
     doublePair slipPos = inSlipPos;
     
     setDrawColor( 1, 1, 1, 1 );
-    drawSprite( mHomeSlipSprites[inIndex], slipPos );
+    hud.sprite( mHomeSlipSprites[inIndex], slipPos );
 
         
     doublePair arrowPos = slipPos;
@@ -7234,7 +7284,7 @@ void LivingLifePage::drawHomeSlip( doublePair inSlipPos, int inIndex ) {
                     
                 float v = 1.0 - a.fade;
                 setDrawColor( v, v, v, 1 );
-                drawSprite( mHomeArrowErasedSprites[i], arrowPos );
+                hud.sprite( mHomeArrowErasedSprites[i], arrowPos );
                 }
             }
             
@@ -7247,7 +7297,7 @@ void LivingLifePage::drawHomeSlip( doublePair inSlipPos, int inIndex ) {
                 
             setDrawColor( 1, 1, 1, 1 );
                 
-            drawSprite( mHomeArrowSprites[arrowIndex], arrowPos );
+            hud.sprite( mHomeArrowSprites[arrowIndex], arrowPos );
             }
                             
         toggleMultiplicativeBlend( false );
@@ -7281,7 +7331,7 @@ void LivingLifePage::drawHomeSlip( doublePair inSlipPos, int inIndex ) {
                 arrowWord = translate( "rocket" );
                 }
 
-            handwritingFont->drawString( arrowWord, bellPos, alignCenter );
+            hud.text( handwritingFont, arrowWord, bellPos, alignCenter );
             }
         
         if( temporary ) {
@@ -7297,22 +7347,22 @@ void LivingLifePage::drawHomeSlip( doublePair inSlipPos, int inIndex ) {
                 personHintEverDrawn[inIndex] = true;
                 personHintEverDrawnKey[inIndex] = tempPersonKey;
                 
-                pencilFont->drawString( translate( tempPersonKey ), 
+                hud.text( pencilFont, translate( tempPersonKey ),
                                         mapHintPos, alignCenter );
 
                 if( mapHintEverDrawn[inIndex] ) {
-                    pencilErasedFont->drawString( translate( "map" ), 
+                    hud.text( pencilErasedFont, translate( "map" ),
                                               mapHintPos, alignCenter );
                     }
                 }
             else {
                 mapHintEverDrawn[inIndex] = true;
-                pencilFont->drawString( translate( "map" ), 
+                hud.text( pencilFont, translate( "map" ),
                                         mapHintPos, alignCenter );
                 
                 if( personHintEverDrawn[inIndex] ) {
-                    pencilErasedFont->drawString( 
-                        translate( personHintEverDrawnKey[inIndex] ), 
+                    hud.text( pencilErasedFont,
+                          translate( personHintEverDrawnKey[inIndex] ),
                         mapHintPos, alignCenter );
                     }
                 }
@@ -7325,7 +7375,7 @@ void LivingLifePage::drawHomeSlip( doublePair inSlipPos, int inIndex ) {
                 else {
                     distPos.y -= 20;
                     }
-                pencilErasedFont->drawString( translate( "map" ), 
+                hud.text( pencilErasedFont, translate( "map" ),
                                               mapHintPos, alignCenter );
                 }
             if( personHintEverDrawn[inIndex] ) {
@@ -7335,8 +7385,8 @@ void LivingLifePage::drawHomeSlip( doublePair inSlipPos, int inIndex ) {
                 else {
                     distPos.y -= 20;
                     }
-                pencilErasedFont->drawString( 
-                    translate( personHintEverDrawnKey[inIndex] ), 
+                hud.text( pencilErasedFont,
+                          translate( personHintEverDrawnKey[inIndex] ),
                     mapHintPos, alignCenter );
                 }
             }
@@ -7379,7 +7429,7 @@ void LivingLifePage::drawHomeSlip( doublePair inSlipPos, int inIndex ) {
 
                 
                 
-            pencilFont->drawString( distString, distPos, alignCenter );
+            hud.text( pencilFont, distString, distPos, alignCenter );
 
             char alreadyOld = false;
 
@@ -7451,8 +7501,7 @@ void LivingLifePage::drawHomeSlip( doublePair inSlipPos, int inIndex ) {
                     mPreviousHomeDistStrings[inIndex].getElementDirect( i );
                     
                 setDrawColor( 0, 0, 0, fade * pencilErasedFontExtraFade );
-                pencilErasedFont->drawString( 
-                    string, distPos, alignCenter );
+                hud.text( pencilErasedFont, string, distPos, alignCenter );
                 }
             }    
         }
@@ -10811,8 +10860,9 @@ void LivingLifePage::draw( doublePair inViewCenter,
     debugPanelScale = 1;
 
 
+    const HudLayout hud = HetuwMod::hudLayout();
     for( int j=0; j<1; j++ ) { // hetuw mod - only draw first home - vanilla: j<2 
-        doublePair slipPos = add( mHomeSlipPosOffset[j], lastScreenViewCenter );
+        doublePair slipPos = mHomeSlipPosOffset[j];
         
         if( ! equal( mHomeSlipPosOffset[j], mHomeSlipHideOffset[j] ) ) {
             drawHomeSlip( slipPos, j );
@@ -10835,8 +10885,8 @@ void LivingLifePage::draw( doublePair inViewCenter,
             &&
             mHintMessage[i] != NULL ) {
             
-            doublePair hintPos  = 
-                add( mHintPosOffset[i], lastScreenViewCenter );
+            doublePair hintPos = mHintPosOffset[i];
+            hintPos.x += hud.extraSide;
             
             hintPos = add( hintPos, mHintExtraOffset[i] );
 
@@ -10879,7 +10929,7 @@ void LivingLifePage::draw( doublePair inViewCenter,
             doublePair sheetSpritePos = hintPos;
             sheetSpritePos.x += mHintSheetXTweak[i];
             
-            drawSprite( mHintSheetSprites[i], sheetSpritePos );
+            hud.sprite( mHintSheetSprites[i], sheetSpritePos );
             
 
             setDrawColor( 0, 0, 0, 1.0f );
@@ -10898,7 +10948,7 @@ void LivingLifePage::draw( doublePair inViewCenter,
                     doublePair drawPos = lineStart;
                     drawPos.x -= 5;
                     
-                    handwritingFont->drawString( "+",
+                    hud.text( handwritingFont, "+",
                                                  drawPos, alignRight );
                     }
                 
@@ -10906,11 +10956,11 @@ void LivingLifePage::draw( doublePair inViewCenter,
                     doublePair drawPos = lineStart;
                     drawPos.x -= 5;
                     
-                    handwritingFont->drawString( "=",
+                    hud.text( handwritingFont, "=",
                                                  drawPos, alignRight );
                     }
                 
-                handwritingFont->drawString( lines[l], 
+                hud.text( handwritingFont, lines[l],
                                              lineStart, alignLeft );
                     
                 delete [] lines[l];
@@ -10932,7 +10982,7 @@ void LivingLifePage::draw( doublePair inViewCenter,
                 
                 lineStart.y += 30;
                 
-                handwritingFont->drawString( pageNum, lineStart, alignLeft );
+                hud.text( handwritingFont, pageNum, lineStart, alignLeft );
                 
                 
                 lineStart.y -= lineSpacing;
@@ -10945,12 +10995,12 @@ void LivingLifePage::draw( doublePair inViewCenter,
                 
                 delete [] pageNum;
                 
-                handwritingFont->drawString( translate( shiftHintKey ), 
+                hud.text( handwritingFont, translate( shiftHintKey ),
                                              lineStart, alignCenter );
                 
                 lineStart.y -= lineSpacing;
                 
-                handwritingFont->drawString( translate( "tabHint" ), 
+                hud.text( handwritingFont, translate( "tabHint" ),
                                              lineStart, alignCenter );
                 }
             }
@@ -10963,8 +11013,9 @@ void LivingLifePage::draw( doublePair inViewCenter,
     for( int i=0; i<NUM_HINT_SHEETS; i++ ) {
         if( ! equal( mTutorialPosOffset[i], mTutorialHideOffset[i] ) ) {
             
-            doublePair tutorialPos  = 
-                add( mTutorialPosOffset[i], lastScreenViewCenter );
+            doublePair tutorialPos = mTutorialPosOffset[i];
+            tutorialPos.x += ( i % 2 == 1 ? hud.extraSide : -hud.extraSide );
+            tutorialPos.y += hud.extraTop;
             
             if( i % 2 == 1 ) {
                 tutorialPos = sub( tutorialPos, mTutorialExtraOffset[i] );
@@ -10975,7 +11026,7 @@ void LivingLifePage::draw( doublePair inViewCenter,
             
             setDrawColor( 1, 1, 1, 1 );
             // rotate 180
-            drawSprite( mHintSheetSprites[i], tutorialPos, 1.0, 0.5,
+            hud.sprite( mHintSheetSprites[i], tutorialPos, 0.5,
                         mTutorialFlips[i] );
             
 
@@ -11000,7 +11051,7 @@ void LivingLifePage::draw( doublePair inViewCenter,
             lineStart.y += 8;
             for( int l=0; l<numLines; l++ ) {
                 
-                handwritingFont->drawString( lines[l], 
+                hud.text( handwritingFont, lines[l],
                                              lineStart, alignLeft );
                     
                 delete [] lines[l];
@@ -11021,14 +11072,14 @@ void LivingLifePage::draw( doublePair inViewCenter,
             &&
             mPhotoToShowSprites[i] != NULL ) {
 
-            doublePair sheetPos  = 
-                add( mPhotoDisplayPosOffset[i], lastScreenViewCenter );
+            doublePair sheetPos = mPhotoDisplayPosOffset[i];
+            sheetPos.y += hud.extraTop;
 
-            drawSprite( mPhotoDisplaySprites[i], sheetPos );
+            hud.sprite( mPhotoDisplaySprites[i], sheetPos );
             
             toggleMultiplicativeBlend( true );
             
-            drawSprite( mPhotoToShowSprites[i], sheetPos );
+            hud.sprite( mPhotoToShowSprites[i], sheetPos );
 
             toggleMultiplicativeBlend( false );
             }
@@ -11061,8 +11112,7 @@ void LivingLifePage::draw( doublePair inViewCenter,
     
     for( int i=0; i<3; i++ ) { 
         if( !equal( mHungerSlipPosOffset[i], mHungerSlipHideOffsets[i] ) ) {
-            doublePair slipPos = lastScreenViewCenter;
-            slipPos = add( slipPos, mHungerSlipPosOffset[i] );
+            doublePair slipPos = mHungerSlipPosOffset[i];
             
             if( mHungerSlipWiggleAmp[i] > 0 ) {
                 
@@ -11116,7 +11166,7 @@ void LivingLifePage::draw( doublePair inViewCenter,
             
             slipPos.y += lrint( highestCravingYOffset / 1.75 );
 
-            drawSprite( mHungerSlipSprites[i], slipPos );
+            hud.sprite( mHungerSlipSprites[i], slipPos );
             }
         }
 
@@ -11125,13 +11175,12 @@ void LivingLifePage::draw( doublePair inViewCenter,
     for( int i=0; i<NUM_YUM_SLIPS; i++ ) {
 
         if( ! equal( mYumSlipPosOffset[i], mYumSlipHideOffset[i] ) ) {
-            doublePair slipPos = 
-                add( mYumSlipPosOffset[i], lastScreenViewCenter );
+            doublePair slipPos = mYumSlipPosOffset[i];
         
             slipPos.y += lrint( highestCravingYOffset / 1.75 );
             
             setDrawColor( 1, 1, 1, 1 );
-            drawSprite( mYumSlipSprites[i], slipPos );
+            hud.sprite( mYumSlipSprites[i], slipPos );
             
             doublePair messagePos = slipPos;
             messagePos.y += 11;
@@ -11140,7 +11189,7 @@ void LivingLifePage::draw( doublePair inViewCenter,
                 char *s = autoSprintf( "%dx", mYumSlipNumberToShow[i] );
 
                 setDrawColor( 0, 0, 0, 1 );
-                handwritingFont->drawString( s, messagePos, alignCenter );
+                hud.text( handwritingFont, s, messagePos, alignCenter );
                 delete [] s;
                 }
             if( i == 2 || i == 3 ) {
@@ -11155,7 +11204,7 @@ void LivingLifePage::draw( doublePair inViewCenter,
                     word = translate( "yum" );
                     }
 
-                handwritingFont->drawString( word, messagePos, alignCenter );
+                hud.text( handwritingFont, word, messagePos, alignCenter );
                 }
             }
         }
@@ -11167,14 +11216,14 @@ void LivingLifePage::draw( doublePair inViewCenter,
     for( int i=0; i<NUM_HINT_SHEETS; i++ ) {
         if( ! equal( mCravingPosOffset[i], mCravingHideOffset[i] ) ) {
             
-            doublePair cravingPos  = 
-                add( mCravingPosOffset[i], lastScreenViewCenter );
+            doublePair cravingPos = mCravingPosOffset[i];
+            cravingPos.x -= hud.extraSide;
             
             cravingPos = add( cravingPos, mCravingExtraOffset[i] );
             
             setDrawColor( 1, 1, 1, 1.0 );
             // flip, don't rotate
-            drawSprite( mHintSheetSprites[i], cravingPos, 1.0, 0.0, true );
+            hud.sprite( mHintSheetSprites[i], cravingPos, 0.0, true );
                 
             setDrawColor( 0, 0, 0, 1.0f );
             
@@ -11185,7 +11234,7 @@ void LivingLifePage::draw( doublePair inViewCenter,
             
             lineStart.y += 26;
                 
-            handwritingFont->drawString( mCravingMessage[i],
+            hud.text( handwritingFont, mCravingMessage[i],
                                          lineStart, alignLeft );
             
             }
@@ -11199,11 +11248,11 @@ void LivingLifePage::draw( doublePair inViewCenter,
 
     int lineSpacing = 20;
 
-    doublePair notePos = add( mNotePaperPosOffset, lastScreenViewCenter );
+    doublePair notePos = mNotePaperPosOffset;
 
     if( ! equal( mNotePaperPosOffset, mNotePaperHideOffset ) ) {
         setDrawColor( 1, 1, 1, 1 );
-        drawSprite( mNotePaperSprite, notePos );
+        hud.sprite( mNotePaperSprite, notePos );
         
 
         doublePair drawPos = notePos;
@@ -11216,7 +11265,7 @@ void LivingLifePage::draw( doublePair inViewCenter,
 
         setDrawColor( 0, 0, 0, 1 );
         
-        handwritingFont->drawString( translate( "enterHint" ), 
+        hud.text( handwritingFont, translate( "enterHint" ),
                                      drawPos,
                                      alignRight );
         }
@@ -11224,7 +11273,7 @@ void LivingLifePage::draw( doublePair inViewCenter,
 
     
 
-    doublePair paperPos = add( mNotePaperPosOffset, lastScreenViewCenter );
+    doublePair paperPos = mNotePaperPosOffset;
 
     if( mSayField.isFocused() ) {
         char *partialSay = mSayField.getText();
@@ -11306,7 +11355,7 @@ void LivingLifePage::draw( doublePair inViewCenter,
         for( int i=0; i<lines->size(); i++ ) {
             char *line = lines->getElementDirect( i );
             
-            pencilFont->drawString( line, drawPos,
+            hud.text( pencilFont, line, drawPos,
                                     alignLeft );
 
             SimpleVector<doublePair> charPos;        
@@ -11369,6 +11418,8 @@ void LivingLifePage::draw( doublePair inViewCenter,
 
 
     setDrawColor( 0, 0, 0, 1 );
+    double erasedScale = pencilErasedFont->hetuwGetScaleFactor();
+    pencilErasedFont->hetuwSetScaleFactor( erasedScale * hud.scale );
     for( int i=0; i<mErasedNoteChars.size(); i++ ) {
         setDrawFade( mErasedNoteCharFades.getElementDirect( i ) *
                      pencilErasedFontExtraFade );
@@ -11376,9 +11427,10 @@ void LivingLifePage::draw( doublePair inViewCenter,
         pencilErasedFont->
             drawCharacterSprite( 
                 mErasedNoteChars.getElementDirect( i ), 
-                add( paperPos, 
-                     mErasedNoteCharOffsets.getElementDirect( i ) ) );
+                hud.world( add( paperPos,
+                    mErasedNoteCharOffsets.getElementDirect( i ) ) ) );
         }
+    pencilErasedFont->hetuwSetScaleFactor( erasedScale );
 
 
 
@@ -11387,15 +11439,8 @@ void LivingLifePage::draw( doublePair inViewCenter,
 
     // info panel at bottom, over top of all the other slips
     setDrawColor( 1, 1, 1, 1 );
-    double pencilScale = pencilFont->hetuwGetScaleFactor();
-    double erasedPencilScale = pencilErasedFont->hetuwGetScaleFactor();
-    pencilFont->hetuwSetScaleFactor( pencilScale * HetuwMod::zoomScale );
-    pencilErasedFont->hetuwSetScaleFactor(
-        erasedPencilScale * HetuwMod::zoomScale );
-    doublePair panelPos = lastScreenViewCenter;
-    panelPos.y -= 242 + 32 + 16 + 6;
-	panelPos.y -= HetuwMod::panelOffsetY;
-    drawZoomedHudSprite( mGuiPanelSprite, panelPos );
+    doublePair panelPos = { 0, -296 };
+    hud.sprite( mGuiPanelSprite, panelPos );
 
     if( ourLiveObject != NULL &&
         ourLiveObject->dying  &&
@@ -11404,7 +11449,7 @@ void LivingLifePage::draw( doublePair inViewCenter,
         doublePair bloodPos = panelPos;
         bloodPos.y -= 32;
         bloodPos.x -= 32;
-        drawZoomedHudSprite( mGuiBloodSprite, bloodPos );
+        hud.sprite( mGuiBloodSprite, bloodPos );
         toggleMultiplicativeBlend( false );
         }
     
@@ -11424,12 +11469,11 @@ void LivingLifePage::draw( doublePair inViewCenter,
             }
 
         // show as a sigil to right of temp meter
-        doublePair curseTokenPos = { lastScreenViewCenter.x + 621, 
-                                     lastScreenViewCenter.y - 316 - HetuwMod::panelOffsetY };
-        curseTokenFont->drawString( "C", zoomHudPosition( curseTokenPos ), alignCenter );
-        curseTokenFont->drawString( "+", zoomHudPosition( curseTokenPos ), alignCenter );
+        doublePair curseTokenPos = { 621, -316 };
+        hud.text( curseTokenFont, "C", curseTokenPos, alignCenter );
+        hud.text( curseTokenFont, "+", curseTokenPos, alignCenter );
         curseTokenPos.x += 6;
-        curseTokenFont->drawString( "X", zoomHudPosition( curseTokenPos ), alignCenter );
+        hud.text( curseTokenFont, "X", curseTokenPos, alignCenter );
         
         
         // for now, we receive at most one update per life, so
@@ -11442,56 +11486,16 @@ void LivingLifePage::draw( doublePair inViewCenter,
             
             char *pointString = autoSprintf( "%d", 
                                              ourLiveObject->excessCursePoints );
-            pencilFont->drawString( pointString, zoomHudPosition( pointsPos ), alignCenter );
+            hud.text( pencilFont, pointString, pointsPos, alignCenter );
             delete [] pointString;
             }
         
 
+        drawFoodMeter( ourLiveObject );
+
         setDrawColor( 1, 1, 1, 1 );
         toggleMultiplicativeBlend( true );
-		
-        for( int i=0; i<ourLiveObject->foodCapacity; i++ ) {
-            doublePair pos = { lastScreenViewCenter.x - 590, 
-                               lastScreenViewCenter.y - 334 - HetuwMod::panelOffsetY };
-        
-            pos.x += i * 30;
-            drawZoomedHudSprite(
-                    mHungerBoxSprites[ i % NUM_HUNGER_BOX_SPRITES ], 
-                    pos );
-                
-            if( i < ourLiveObject->foodStore ) {                
-                drawZoomedHudSprite(
-                    mHungerBoxFillSprites[ i % NUM_HUNGER_BOX_SPRITES ], 
-                    pos );
-                }
-            else if( i < ourLiveObject->maxFoodStore ) {
-                drawZoomedHudSprite(
-                    mHungerBoxFillErasedSprites[ i % NUM_HUNGER_BOX_SPRITES ], 
-                    pos );
-                }
-            }
-        for( int i=ourLiveObject->foodCapacity; 
-             i < ourLiveObject->maxFoodCapacity; i++ ) {
-            doublePair pos = { lastScreenViewCenter.x - 590, 
-                               lastScreenViewCenter.y - 334 - HetuwMod::panelOffsetY };
-            
-            pos.x += i * 30;
-            drawZoomedHudSprite(
-                mHungerBoxErasedSprites[ i % NUM_HUNGER_BOX_SPRITES ], 
-                pos );
-            
-            if( i < ourLiveObject->maxFoodStore ) {
-                drawZoomedHudSprite(
-                    mHungerBoxFillErasedSprites[ i % NUM_HUNGER_BOX_SPRITES ], 
-                    pos );
-                }
-            }
-        
-        
-                
-        
-        doublePair pos = { lastScreenViewCenter.x + 546, 
-                           lastScreenViewCenter.y - 319 - HetuwMod::panelOffsetY };
+        doublePair pos = { 546, -319 };
 
         if( mCurrentArrowHeat != -1 ) {
             
@@ -11533,7 +11537,7 @@ void LivingLifePage::draw( doublePair inViewCenter,
             // no sub pixel positions
             pos2.x = round( pos2.x );
 
-            drawZoomedHudSprite( mTempArrowErasedSprites[a->i], pos2 );
+            hud.sprite( mTempArrowErasedSprites[a->i], pos2 );
             }
         toggleAdditiveTextureColoring( false );
         
@@ -11546,31 +11550,28 @@ void LivingLifePage::draw( doublePair inViewCenter,
         // no sub pixel positions
         pos.x = round( pos.x );
         
-        drawZoomedHudSprite( mTempArrowSprites[mCurrentArrowI], pos );
+        hud.sprite( mTempArrowSprites[mCurrentArrowI], pos );
         
         toggleMultiplicativeBlend( false );
         
 
         for( int i=0; i<mOldDesStrings.size(); i++ ) {
-            doublePair pos = { lastScreenViewCenter.x, 
-                               lastScreenViewCenter.y - 313 - HetuwMod::panelOffsetY };
+            doublePair pos = { 0, -313 };
             float fade =
                 mOldDesFades.getElementDirect( i );
             
             setDrawColor( 0, 0, 0, fade * pencilErasedFontExtraFade );
-            pencilErasedFont->drawString( 
-                mOldDesStrings.getElementDirect( i ), pos, alignCenter );
+            hud.text( pencilErasedFont, mOldDesStrings.getElementDirect( i ),
+                      pos, alignCenter, 680 );
             }
 
-        doublePair yumPos = { lastScreenViewCenter.x - 480, 
-                              lastScreenViewCenter.y - 313 - HetuwMod::panelOffsetY };
-        yumPos = zoomHudPosition( yumPos );
+        doublePair yumPos = { -408, -313 };
         
         setDrawColor( 0, 0, 0, 1 );
         if( mYumBonus > 0 ) {    
             char *yumString = autoSprintf( "+%d", mYumBonus );
             
-            pencilFont->drawString( yumString, yumPos, alignLeft );
+            hud.text( pencilFont, yumString, yumPos, alignLeft, 56 );
             delete [] yumString;
             }
         
@@ -11581,14 +11582,13 @@ void LivingLifePage::draw( doublePair inViewCenter,
             setDrawColor( 0, 0, 0, fade * pencilErasedFontExtraFade );
             char *yumString = autoSprintf( "+%d", 
                                            mOldYumBonus.getElementDirect( i ) );
-            pencilErasedFont->drawString( yumString, yumPos, alignLeft );
+            hud.text( pencilErasedFont, yumString, yumPos, alignLeft, 56 );
             delete [] yumString;
             }
 
 
 
-        doublePair atePos = { lastScreenViewCenter.x, 
-                              lastScreenViewCenter.y - 347 - HetuwMod::panelOffsetY };
+        doublePair atePos = { 0, -347 };
         
         int shortestFill = 100;
         
@@ -11599,8 +11599,8 @@ void LivingLifePage::draw( doublePair inViewCenter,
             
             setDrawColor( 0, 0, 0, fade * pencilErasedFontExtraFade );
             
-            pencilErasedFont->drawString( 
-                mOldLastAteStrings.getElementDirect( i ), atePos, alignLeft );
+            hud.text( pencilErasedFont,
+                      mOldLastAteStrings.getElementDirect( i ), atePos, alignLeft, 230 );
 
             toggleMultiplicativeBlend( true );
             toggleAdditiveTextureColoring( true );
@@ -11646,8 +11646,7 @@ void LivingLifePage::draw( doublePair inViewCenter,
         if( mCurrentLastAteString != NULL ) {
             setDrawColor( 0, 0, 0, 1 );
         
-            pencilFont->drawString( 
-                mCurrentLastAteString, atePos, alignLeft );
+            hud.text( pencilFont, mCurrentLastAteString, atePos, alignLeft, 230 );
             
             
             toggleMultiplicativeBlend( true );
@@ -11663,19 +11662,10 @@ void LivingLifePage::draw( doublePair inViewCenter,
             }
 
 
-        doublePair tipPos = { lastScreenViewCenter.x, 
-                           lastScreenViewCenter.y - 313 - HetuwMod::panelOffsetY};
+        doublePair tipPos = { 0, -313 };
 
-        char overTempMeter = false;
-        
-        doublePair mousePos = unzoomHudPosition( { lastMouseX, lastMouseY } );
-        
-        if( mousePos.y < tipPos.y + 13 &&
-            mousePos.x > tipPos.x + 480 &&
-            mousePos.x < tipPos.x + 607 ) {
-            overTempMeter = true;
-            }
-        
+        bool overTempMeter = hud.overTemperatureMeter( { lastMouseX, lastMouseY } );
+
         char badBiome = false;
         if( mCurMouseOverBiome != -1 &&
             mBadBiomeIndices.getElementIndex( mCurMouseOverBiome ) 
@@ -12220,7 +12210,7 @@ void LivingLifePage::draw( doublePair inViewCenter,
             // This causes some useful information (like leadership, or object
             // tags if enabled) to be lost, so we keep it enabled for YumLife.
             setDrawColor( 0, 0, 0, 1 );
-            pencilFont->drawString( stringUpper, tipPos, alignCenter );
+            hud.text( pencilFont, stringUpper, tipPos, alignCenter, 680 );
 
             // Minitech cursor tooltips
             if( HetuwMod::minitechTooltipsEnabled && !mXKeyDown && mCurMouseOverID != 0 ) {
@@ -12320,9 +12310,6 @@ void LivingLifePage::draw( doublePair inViewCenter,
             }
         }
 
-    pencilFont->hetuwSetScaleFactor( pencilScale );
-    pencilErasedFont->hetuwSetScaleFactor( erasedPencilScale );
-
 	HetuwMod::livingLifeDraw();
     YummyLife::livingLifeDraw();
 
@@ -12334,6 +12321,7 @@ void LivingLifePage::draw( doublePair inViewCenter,
 				   &worldMouseX,
 				   &worldMouseY );
 	minitech::livingLifeDraw(worldMouseX, worldMouseY);
+    HetuwMod::drawHelp();
     TouchControls::draw(); // on top of every panel
 
     if( vogMode ) {
@@ -26228,6 +26216,16 @@ void LivingLifePage::pointerDown( float inX, float inY ) {
     if( TouchControls::helpIsOpen() && mServerSocket != -1 && ! touchClicking &&
         TouchControls::pointerDown( inX, inY ) ) return;
     
+    // Dismissing the field guide must not also act on the world underneath.
+    // The field guide is a modal overlay.  This check must also run for the
+    // synthetic clicks produced by touch gestures, otherwise a tap intended
+    // to close the guide can leak through and act on the world below it.
+    if( ! mForceGroundClick && ! isAutoClick &&
+        HetuwMod::dismissHelp() ) {
+        mouseDown = false;
+        return;
+        }
+
     if( VoicePanel::mouseDown( inX, inY ) ) return;
 
     if( hetuwMinitechLookupClick( inX, inY ) ) return;
@@ -29287,110 +29285,6 @@ void LivingLifePage::hetuwToggleFixCamera() {
 	shouldMoveCamera = !shouldMoveCamera;
 	HetuwMod::SetFixCamera(shouldMoveCamera);
 }
-
-// hetuw mod - if changes are made here they also need to be made in the constructor above
-void LivingLifePage::hetuwSetPanelOffsets() {
-    mNotePaperHideOffset.y = -420 - HetuwMod::panelOffsetY;
-    if( mSayField.isFocused() ) {
-        mNotePaperPosTargetOffset.y = mNotePaperHideOffset.y + 58;
-        char *partialSay = mSayField.getText();
-        char *strUpper = stringToUpperCase( partialSay );
-        delete [] partialSay;
-        SimpleVector<char*> *lines = splitLines( strUpper, 345 );
-        if( lines->size() > 1 ) {    
-            mNotePaperPosTargetOffset.y += 20 * ( lines->size() - 1 );
-        }
-	} else {
-        mNotePaperPosTargetOffset.y = mNotePaperHideOffset.y;
-	}
-	mNotePaperPosOffset = mNotePaperPosTargetOffset;
-
-	LiveObject* ourObject = getOurLiveObject();
-    mHomeSlipHideOffset[0].y = -360 - HetuwMod::panelOffsetY;
-	if ( ourObject ) {
-	    char tooClose = false;
-		double homeDist = 0;
-		int homeArrow = getHomeDir( ourObject->currentPos, &homeDist, &tooClose );
-		if( homeArrow != -1 && ! tooClose ) {
-			mHomeSlipPosTargetOffset[0].y = mHomeSlipHideOffset[0].y + 68;
-			if( homeDist > 1000 ) {
-				mHomeSlipPosTargetOffset[0].y += 20;
-			}
-		} else {
-			mHomeSlipPosTargetOffset[0].y = mHomeSlipHideOffset[0].y;
-		}
-		mHomeSlipPosOffset[0] = mHomeSlipPosTargetOffset[0];
-	}
-
-    for( int i=0; i<NUM_YUM_SLIPS; i++ ) {
-		int targetDiffY = mYumSlipPosTargetOffset[i].y - mYumSlipHideOffset[i].y;
-		int posDiffY = mYumSlipPosOffset[i].y - mYumSlipHideOffset[i].y;
-        mYumSlipHideOffset[i].y = -330 - HetuwMod::panelOffsetY;
-        mYumSlipPosOffset[i] = mYumSlipHideOffset[i];
-        mYumSlipPosTargetOffset[i] = mYumSlipHideOffset[i];
-		mYumSlipPosOffset[i].y += posDiffY;
-		mYumSlipPosTargetOffset[i].y += targetDiffY;
-	}
-	int tempmHungerSlipHideOffsetsY[3];
-    for( int i=0; i<3; i++ ) {
-		tempmHungerSlipHideOffsetsY[i] = mHungerSlipHideOffsets[i].y; 
-        mHungerSlipShowOffsets[i].y = -250 - HetuwMod::panelOffsetY;
-        mHungerSlipHideOffsets[i].y = -370 - HetuwMod::panelOffsetY;
-	}
-    mHungerSlipShowOffsets[2].y += 20;
-    mHungerSlipHideOffsets[2].y -= 20;
-
-    mHungerSlipShowOffsets[2].y -= 50; // starving slip
-    mHungerSlipShowOffsets[1].y -= 30; // hunger slip
-    mHungerSlipShowOffsets[0].y += 18; // full slip
-    for( int i=0; i<3; i++ ) {    
-		int targetDiffY = mHungerSlipPosTargetOffset[i].y - tempmHungerSlipHideOffsetsY[i];
-		int posDiffY = mHungerSlipPosOffset[i].y - tempmHungerSlipHideOffsetsY[i];
-        mHungerSlipPosOffset[i] = mHungerSlipHideOffsets[i];
-        mHungerSlipPosTargetOffset[i] = mHungerSlipPosOffset[i];
-		mHungerSlipPosOffset[i].y += posDiffY;
-		mHungerSlipPosTargetOffset[i].y += targetDiffY;
-    }
-    for( int i=0; i<NUM_HINT_SHEETS; i++ ) {
-		int targetDiffY = mHintTargetOffset[i].y - mHintHideOffset[i].y;
-		int posDiffY = mHintPosOffset[i].y - mHintHideOffset[i].y;
-        mHintHideOffset[i].x = 900 + HetuwMod::panelOffsetX;
-        mHintHideOffset[i].y = -370 - HetuwMod::panelOffsetY;
-		if (HetuwMod::zoomScale >= 2.0f) {
-			mHintHideOffset[i].y -= 60;
-		}
-        mHintTargetOffset[i] = mHintHideOffset[i];
-        mHintPosOffset[i] = mHintHideOffset[i];
-		mHintTargetOffset[i].y += targetDiffY;
-		mHintPosOffset[i].y += posDiffY;
-	}
-    for( int i=0; i<NUM_HINT_SHEETS; i++ ) {
-		int targetDiffY = mTutorialTargetOffset[i].y - mTutorialHideOffset[i].y;
-		int posDiffY = mTutorialPosOffset[i].y - mTutorialHideOffset[i].y;
-
-        mTutorialHideOffset[i].y = 430 + HetuwMod::panelOffsetY;
-
-        mTutorialHideOffset[i].x = -914 - HetuwMod::panelOffsetX + HetuwMod::tutMessageOffsetX;
-        if( i % 2 == 1 ) {
-            mTutorialHideOffset[i].x = 914 + HetuwMod::panelOffsetX - HetuwMod::tutMessageOffsetX2;
-		}
-        mTutorialTargetOffset[i] = mTutorialHideOffset[i];
-		mTutorialTargetOffset[i].y += targetDiffY;
-        mTutorialPosOffset[i] = mTutorialHideOffset[i];
-        mTutorialPosOffset[i].y += posDiffY;
-
-		targetDiffY = mCravingTargetOffset[i].y - mCravingHideOffset[i].y;
-		posDiffY = mCravingPosOffset[i].y - mCravingHideOffset[i].y;
-        mCravingHideOffset[i].x = -932 - HetuwMod::panelOffsetX;
-        mCravingHideOffset[i].y = -370 - HetuwMod::panelOffsetY;
-        mCravingTargetOffset[i] = mCravingHideOffset[i];
-		mCravingTargetOffset[i].y += targetDiffY;
-        mCravingPosOffset[i] = mCravingHideOffset[i];
-		mCravingPosOffset[i].y += posDiffY;
-	}
-}
-
-
 
 void LivingLifePage::actionPerformed( GUIComponent *inTarget ) {
     if( vogMode && inTarget == &mObjectPicker ) {

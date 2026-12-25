@@ -603,7 +603,6 @@ class LivingLifePage : public GamePage, public ActionListener {
 		std::string minitechGetDisplayObjectDescription(int objId);
 		bool minitechSayFieldIsFocused() { return mSayField.isFocused(); }
 
-		void hetuwSetPanelOffsets();
 		bool hetuwSayFieldIsFocused() { return mSayField.isFocused(); }
 		char *yummySayFieldText() { return mSayField.getText(); } // caller deletes
 		void yummySetSayFieldText( const char *inText ) { mSayField.setText( inText ); }
@@ -1024,6 +1023,7 @@ class LivingLifePage : public GamePage, public ActionListener {
         SimpleVector<float> mOldLastAteBarFades;
 
         
+        void drawFoodMeter( LiveObject *player );
         void drawHungerMaxFillLine( doublePair inAteWordsPos,
                                     int inMaxFill,
                                     SpriteHandle *inBarSprites,

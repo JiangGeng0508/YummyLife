@@ -542,9 +542,6 @@ void hetuwSetViewSize() {
 
 	setViewSize( viewWidth );
 	setLetterbox( visibleViewWidth, viewHeight );
-	if (livingLifePage != NULL) {
-		livingLifePage->hetuwSetPanelOffsets();
-	}
 }
 
 // Called after the window is resized at runtime

@@ -23,6 +23,7 @@
 
 #include "LivingLifePage.h"
 #include "hetuwFont.h"
+#include "HudLayout.h"
 
 using namespace std;
 
@@ -272,8 +273,7 @@ public:
 	static float guiScaleRaw;
 	static int panelOffsetX;
 	static int panelOffsetY;
-	static int tutMessageOffsetX;
-	static int tutMessageOffsetX2;
+	static HudLayout hudLayout();
 
 	static unsigned char charKey_Up;
 	static unsigned char charKey_Down;
@@ -493,6 +493,8 @@ public:
 
 	static void livingLifeStep();
 	static void livingLifeDraw();
+	static void drawHelp();
+	static bool dismissHelp();
 	static bool livingLifeKeyDown(unsigned char inASCII);
 	static bool livingLifeKeyUp(unsigned char inASCII);
 
@@ -744,9 +746,6 @@ private:
 	static void zoomCalc();
 
 	static bool bDrawHelp;
-	static void drawHelp();
-	static void setHelpColorNormal();
-	static void setHelpColorSpecial();
 
 	static bool bDrawCords;
 	static void drawCords();
@@ -910,8 +909,6 @@ private:
 	static void initCustomFont();
 
 	static void drawHungerWarning();
-
-	static void drawFoodAssistant();
 
 	static bool bCravingAutoSearch;
 	static char* cravingSearchWord;

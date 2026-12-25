@@ -57,8 +57,15 @@ instead of a double-click (or `xattr -dr com.apple.quarantine YummyLife.app`).
 
 # Usage
 
-Press `H` in-game to see everything the mod can do. A `yummylife.cfg` file is
-generated in the OHOL/AHAP install folder and can be tweaked to your liking.
+Press `H` in-game to open the field guide. It shows your current key bindings
+and which overlays are active. Press the same key again or click to close it.
+You can change the bindings in `yummylife.cfg` in the game folder.
+
+Use the mouse wheel or the left and right arrows to zoom. The paper HUD
+stays the same size. Hold food to preview the base amount it can restore.
+Green boxes show the estimated gain, and the text beside the meter shows
+any overflow and whether the food is YUM, MEH or craved. Server bonuses
+can change the amount you actually receive.
 
 # Logging in through Steam
 

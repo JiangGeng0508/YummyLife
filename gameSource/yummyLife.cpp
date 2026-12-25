@@ -676,9 +676,10 @@ static void drawCommandHints() {
     for(const std::string& l : lines) maxWidth = std::max(maxWidth, (double)font->measureString(l.c_str()));
 
     // left edge lines up with where the chat text starts
-    doublePair paperPos = add(page->yummyNotePaperPos(), lastScreenViewCenter);
-    double left = paperPos.x - 160;
-    double bottom = paperPos.y + 150;
+    doublePair anchor = HetuwMod::hudLayout().world(
+        add(page->yummyNotePaperPos(), { -160, 150 }) );
+    double left = anchor.x;
+    double bottom = anchor.y;
 
     for(size_t i = 0; i < lines.size(); i++) {
         doublePair pos = { left, bottom + lineHeight * (lines.size() - 1 - i) };

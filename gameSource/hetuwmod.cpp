@@ -62,6 +62,8 @@ double HetuwMod::viewWidthToHeightFactor;
 double HetuwMod::viewHeightToWidthFactor;
 
 extern doublePair lastScreenViewCenter;
+extern Font *mainFont;
+extern Font *handwritingFont;
 doublePair HetuwMod::fromViewToMapCoordsVec;
 
 /* YumLife: hetuw zoom produced inconsistent zoom values when zooming in and
@@ -82,8 +84,6 @@ float HetuwMod::guiScale;
 float HetuwMod::qolTextScale = 0.7f;
 int HetuwMod::panelOffsetX;
 int HetuwMod::panelOffsetY;
-int HetuwMod::tutMessageOffsetX;
-int HetuwMod::tutMessageOffsetX2;
 
 HetuwMod::RainbowColor *HetuwMod::colorRainbow;
 
@@ -432,8 +432,6 @@ float HetuwMod::raceColor_brown[] = {0.658824, 0.372549, 0.243137};
 float HetuwMod::raceColor_ginger[] = {0.952941, 0.796078, 0.756863};
 float HetuwMod::raceColor_white[] = {0.866667, 0.690196, 0.576471};
 float HetuwMod::raceColor_black[] = {0.250980, 0.168627, 0.164706};
-
-extern doublePair lastScreenViewCenter;
 
 static unordered_set<std::string> namesSeen;
 
@@ -1302,6 +1300,7 @@ static void shuffle(vector<T> &vec) {
 void HetuwMod::initOnBirth() { // will be called from LivingLifePage.cpp
 	ourLiveObject = livingLifePage->getOurLiveObject();
 
+	bDrawHelp = false;
 	YummyLife::ChatLog::newLife();
 	babyLastFedTime.clear();
 	statueSpeech.clear();
@@ -1597,6 +1596,10 @@ void HetuwMod::fitScreen( double heightFraction ) {
 #endif
 }
 
+HudLayout HetuwMod::hudLayout() {
+	return { lastScreenViewCenter, (double)viewWidth, (double)viewHeight, zoomScale };
+}
+
 void HetuwMod::zoomCalc()
 {
     zoomScale = zoomScales[zoomLevel];
@@ -1616,8 +1619,6 @@ void HetuwMod::zoomCalc()
 	viewHeight = newViewHeight;
 	panelOffsetX = (int)(viewWidth - defaultViewWidth)/2;
 	panelOffsetY = (int)(viewHeight - defaultViewHeight)/2;
-	tutMessageOffsetX = viewHeight * 0.14f;
-	tutMessageOffsetX2 = viewHeight * 0.31f;
 	guiScale = guiScaleRaw * zoomScale;
 	hetuwSetViewSize();
 	Phex::onZoom();
@@ -2596,7 +2597,6 @@ void HetuwMod::livingLifeDraw() {
 		if (coordInput != cim_none) drawCoordInputHelp();
 		drawInputString();
 	}
-	if (bDrawHelp) drawHelp();
 
 	//setDrawColor( 1.0, 0, 0, 1.0 );
 	//drawRect( debugRecPos, 10, 10 );
@@ -2615,7 +2615,6 @@ void HetuwMod::livingLifeDraw() {
 	}
 
 	if (bDrawBiomeInfo) drawBiomeIDs();
-	drawFoodAssistant();
 	if (bDrawBabyFeedTimers) drawBabyFeedTimers();
 	if (bDrawTempReadout) drawTempReadout();
 	if (iContainerPeekMode != 0) drawContainerPeek();
@@ -2707,71 +2706,8 @@ doublePair HetuwMod::drawCustomTextWithBckgr(doublePair pos, const char* text) {
 	return pos;
 }
 
-// YummyLife: show how many pips the held food would restore and how many
-// would be wasted, right above the hunger bar (YumLife issue #45)
-void HetuwMod::drawFoodAssistant() {
-	if (ourLiveObject->holdingID <= 0) return;
-	if (ourLiveObject->foodCapacity <= 0) return; // no FX received yet
-	ObjectRecord *held = getObject( ourLiveObject->holdingID );
-	if (held == NULL || held->foodValue <= 0) return;
-
-	int space = ourLiveObject->foodCapacity - ourLiveObject->foodStore;
-	if (space < 0) space = 0;
-	int fill = held->foodValue < space ? held->foodValue : space;
-	int wasted = held->foodValue - fill;
-
-	bool yummy = isYummy( ourLiveObject->holdingID );
-	bool craved = currentCravingFoodID > 0 &&
-		becomesFoodID[ourLiveObject->holdingID] == currentCravingFoodID;
-
-	float ts = getQolTextScale();
-	char seg1[16], seg2[32], seg3[24];
-	snprintf(seg1, sizeof(seg1), "+%d", fill);
-	seg2[0] = '\0';
-	if (wasted > 0) snprintf(seg2, sizeof(seg2), " (%d WASTED)", wasted);
-	if (craved) snprintf(seg3, sizeof(seg3), " CRAVED +%d", currentCravingBonus);
-	else if (yummy) snprintf(seg3, sizeof(seg3), " YUM");
-	else snprintf(seg3, sizeof(seg3), " MEH");
-
-	float w1 = livingLifePage->hetuwMeasureScaledHandwritingFont(seg1, ts);
-	float w2 = seg2[0] ? livingLifePage->hetuwMeasureScaledHandwritingFont(seg2, ts) : 0;
-
-	// anchor just past the end of the vanilla hunger-box row (up to 20 boxes
-	// at center.x - 590 + i*30, see LivingLifePage.cpp)
-	doublePair drawPos = lastScreenViewCenter;
-	drawPos.x = lastScreenViewCenter.x - 590 + 20*30 + 15;
-	// 6 lower than the box row anchor so the text sits on the same
-	// horizontal line as the food pips
-	drawPos.y = lastScreenViewCenter.y - 330 - panelOffsetY;
-
-	// dark green: bright green is illegible on the panel's paper art
-	if (fill > 0) setDrawColor( 0.1, 0.4, 0.1, 1 );
-	else setDrawColor( 1, 0.4, 0.2, 1 );
-	livingLifePage->hetuwDrawScaledHandwritingFont(seg1, drawPos, ts);
-	drawPos.x += w1;
-	if (seg2[0]) {
-		setDrawColor( 1, 0.4, 0.2, 1 );
-		livingLifePage->hetuwDrawScaledHandwritingFont(seg2, drawPos, ts);
-		drawPos.x += w2;
-	}
-	if (craved) setDrawColor( 1, 0.3, 1, 1 );
-	else if (yummy) setDrawColor( 0.1, 0.4, 0.1, 1 );
-	else setDrawColor( 0.6, 0.6, 0.6, 1 );
-	livingLifePage->hetuwDrawScaledHandwritingFont(seg3, drawPos, ts);
-}
-
-// YummyLife: the vanilla HUD panel art is 60 tall, measured up from the bottom
-// of the view. The temp arrow is drawn at (centre.y - 319 - panelOffsetY), and
-// panelOffsetY is viewHeight/2 - 360, so the arrow sits 41 units above that
-// bottom edge -- inside the panel.
-static const float hudPanelHeight = 60;
-
-// YummyLife: everything we dock to the bottom strip lives INSIDE the
-// vanilla 60-unit panel art, so the strip minitech anchors to starts right
-// above the panel. If a future feature docks ABOVE the panel, its height
-// must be added here (this function is the bottom-strip clearance registry).
 float HetuwMod::getBottomHudClearance() {
-	return hudPanelHeight;
+	return HudLayout::panelHeight * zoomScale;
 }
 
 void HetuwMod::drawTextWithBckgr( doublePair pos, const char* text ) {
@@ -3966,6 +3902,11 @@ void HetuwMod::finishCoordInput() {
 	bDrawHomeCords = true;
 }
 
+// Skip the two status effects between /blush and /hubba.
+static int numberEmoteIndex(int digit) {
+	return digit > 6 ? digit + 2 : digit;
+}
+
 // when return true -> end/return in keyDown function in LivingLife
 bool HetuwMod::livingLifeKeyDown(unsigned char inASCII) {
 	if (ourLiveObject == NULL) {
@@ -4091,7 +4032,7 @@ bool HetuwMod::livingLifeKeyDown(unsigned char inASCII) {
 	if (!commandKey && !shiftKey) {
 		int jic = (int)inASCII - 48;
 		if (jic >= 0 && jic <= 9) {
-			if (jic > 6) jic += 2;
+			jic = numberEmoteIndex(jic);
 			currentEmote = -1;
 			char message[64];
 			snprintf( message, sizeof(message), "EMOT 0 0 %i#", jic);
@@ -6029,17 +5970,11 @@ void HetuwMod::drawSearchList() {
 }
 
 void HetuwMod::drawAge() {
-	setDrawColor( 0, 0, 0, 1 );
-	doublePair drawPos;
-	char sBuf[32];
-	int age = (int)(ourAge*10);
-	int ageDecimal = age - int(age*0.1)*10;
-	age = (int)((age-ageDecimal)*0.1);
-	snprintf(sBuf, sizeof(sBuf), "%c  %i.%i", ourGender, age, ageDecimal);
-	drawPos = lastScreenViewCenter;
-	drawPos.x += 220;
-	drawPos.y -= viewHeight/2 - 25;
-	livingLifePage->hetuwDrawWithHandwritingFont( sBuf, drawPos );
+	int tenths = (int)(ourAge * 10);
+	char age[32];
+	snprintf(age, sizeof(age), "AGE %d.%d  %c", tenths / 10, tenths % 10, ourGender);
+	setDrawColor(0.13, 0.17, 0.18, 1);
+	hudLayout().text(handwritingFont, age, { 299, -336 }, alignCenter, 108, 0.82);
 }
 
 void HetuwMod::drawCords() {
@@ -6198,263 +6133,182 @@ doublePair HetuwMod::drawLeftTextWithBckgr(doublePair pos, const char* text, flo
 	return pos;
 }
 
-void HetuwMod::setHelpColorNormal() {
-	setDrawColor( 1.0f, 1.0f, 1.0f, 1 );
+// Key bindings are configurable. Render whitespace and unbound keys explicitly.
+static string guideKey(unsigned char key) {
+	if (key == ' ') return "SPACE";
+	if (key == 9) return "TAB";
+	if (key == 13) return "ENTER";
+	if (key < 32 || key >= 127) return "-";
+	return string(1, (char)toupper(key));
 }
 
-void HetuwMod::setHelpColorSpecial() {
-	setDrawColor( colorRainbow->color[0], 0.5f, colorRainbow->color[2], 1 );
+bool HetuwMod::dismissHelp() {
+	if (!bDrawHelp) return false;
+	bDrawHelp = false;
+	return true;
 }
 
 void HetuwMod::drawHelp() {
-	float guiScale = (guiScaleRaw+0.1) * zoomScale;
-	char str[256] = "";
-	setDrawColor( 0, 0, 0, 0.8 );
-	drawRect( lastScreenViewCenter, viewWidth/2, viewHeight/2 );
+	if (!bDrawHelp || takingPhoto || !ourLiveObject) return;
+	// A shortcut can open another panel while the guide is up. Never
+	// obscure a text field that needs the H key for typing.
+	if (bDrawInputString || livingLifePage->hetuwSayFieldIsFocused() || Phex::hasFocus) {
+		bDrawHelp = false;
+		return;
+	}
 
-	setHelpColorNormal();
+	// Center the guide in the usable area above the food and heat meters.
+	HudLayout hud = hudLayout();
+	hud.origin.y += hud.extraTop * hud.scale / 2;
+	const double labelSize = std::max(0.70, std::min(0.84, guiScaleRaw + 0.01));
+	auto box = [&](double x, double y, double width, double height) {
+		drawRect(hud.world({x, y}), width * hud.scale / 2, height * hud.scale / 2);
+	};
+	auto ink = []() { setDrawColor(0.96, 0.94, 0.86, 1); };
+	auto gold = []() { setDrawColor(1, 0.81, 0.48, 1); };
+	auto mint = []() { setDrawColor(0.50, 0.91, 0.75, 1); };
 
-	double lineHeight = 30*guiScale;
+	setDrawColor(0.03, 0.05, 0.05, 0.52);
+	drawRect({lastScreenViewCenter.x, lastScreenViewCenter.y + getBottomHudClearance() / 2},
+	         viewWidth / 2, (viewHeight - getBottomHudClearance()) / 2);
+	setDrawColor(0.07, 0.12, 0.13, 0.97);
+	box(0, 29, 1232, 636);
+	setDrawColor(0.11, 0.19, 0.19, 1);
+	box(0, 308, 1232, 78);
+	gold();
+	box(-613, 308, 6, 78);
+	hud.text(mainFont, "FIELD GUIDE", {-588, 309}, alignLeft, 290, 0.90);
 
-	doublePair drawPos = lastScreenViewCenter;
-	drawPos.x -= viewWidth/2 - 20*guiScale;
-	drawPos.y += viewHeight/2 - 30*guiScale;
-	char serverIPupperCase[128];
-	strToUpper(serverIP, serverIPupperCase, 128);
-	snprintf(str, sizeof(str), "%s:%d", serverIPupperCase, serverPort);
-	livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
+	string server = getGameModeName();
+	if (serverIP != NULL) {
+		char host[128];
+		strToUpper(serverIP, host, sizeof(host));
+		server += "   /   " + string(host) + ":" + to_string(serverPort);
+	}
+	ink();
+	hud.text(handwritingFont, server.c_str(), {-268, 309}, alignLeft, 570, 0.89);
+	string close = guideKey(charKey_ShowHelp) + "  OR CLICK TO CLOSE";
+	mint();
+	hud.text(handwritingFont, close.c_str(), {585, 309}, alignRight, 254, 0.86);
 
-	// emotion words
-	drawPos = lastScreenViewCenter;
-	drawPos.x -= viewWidth/2 - 20*guiScale;
-	drawPos.y += viewHeight/2 - 80*guiScale;
-	SimpleVector<Emotion> emotions = hetuwGetEmotions();
-	int j = 0;
-	for (int i = 0; i < emotions.size(); i++) {
-		char *emote = emotions.getElement(i)->triggerWord;
-		if (strstr(emote, "/")) {
-			if (j < 10) {
-				snprintf(str, sizeof(str), " %i: %s", j++, emote);
-			} else {
-				snprintf(str, sizeof(str), "F%i: %s", j++ - 9, emote);
-			}
-			livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
-			drawPos.y -= lineHeight;
+	setDrawColor(0.75, 0.83, 0.76, 0.24);
+	box(-197, 6, 1, 478);
+	box(204, 6, 1, 478);
+	box(0, -249, 1176, 1);
+
+	// Each row has a bounded shortcut, description and optional live mode.
+	// Keep labels legible even with long bindings and large overlay text.
+	double left = -588, y = 0, spacing = 27;
+	auto section = [&](double top, const char *title) {
+		gold();
+		hud.text(mainFont, title, {left, top}, alignLeft, 355, 0.60);
+		y = top - 31;
+	};
+	auto row = [&](const string &key, const char *label, const char *state = "") {
+		bool active = state[0] != '\0' && strcmp(state, "OFF") != 0;
+		if (active) setDrawColor(0.14, 0.32, 0.28, 1);
+		else setDrawColor(0.16, 0.22, 0.23, 1);
+		box(left + 57, y, 114, spacing - 4);
+		if (active) mint(); else ink();
+		hud.text(handwritingFont, key.c_str(), {left + 57, y}, alignCenter, 104, 0.73);
+		ink();
+		hud.text(handwritingFont, label, {left + 126, y}, alignLeft,
+		         state[0] ? 164 : 235, labelSize);
+		if (state[0]) {
+			if (active) mint(); else setDrawColor(0.69, 0.74, 0.72, 1);
+			hud.text(handwritingFont, state, {left + 362, y}, alignRight, 66, 0.70);
 		}
-	}
-	drawPos.y -= lineHeight;
-	livingLifePage->hetuwDrawScaledHandwritingFont( "PRESS NUMBER KEY FOR SHORT EMOTE", drawPos, guiScale );
-	drawPos.y -= lineHeight;
-	livingLifePage->hetuwDrawScaledHandwritingFont( "WRITE EMOTE FOR PERMANENT EMOTE", drawPos, guiScale );
-	drawPos.y -= lineHeight;
+		y -= spacing;
+	};
+	auto toggle = [](bool active) { return active ? "ON" : "OFF"; };
 
-	drawPos.y -= lineHeight;
-	snprintf(str, sizeof(str), "YOU CAN CHANGE KEYS AND SETTINGS BY MODIFYING THE YUMMYLIFE.CFG FILE");
-	livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
-	drawPos.y -= lineHeight;
+	section(237, "MOVEMENT");
+	string move = guideKey(charKey_Up) + guideKey(charKey_Left) +
+	              guideKey(charKey_Down) + guideKey(charKey_Right);
+	string tile = guideKey(charKey_TileStandingOn);
+	row(move, "MOVE");
+	row("SHIFT+" + move, "USE OR PICK UP");
+	row("CTRL+" + move, "DROP OR REMOVE");
+	row("ALT+" + move, "SWAP WITH CONTAINER");
+	row(tile, "USE TILE UNDERFOOT");
+	row("CTRL+" + tile, "DROP OR REMOVE HERE");
+	row("ALT+" + tile, "SWAP HERE");
+	row("CTRL+CLICK", "TARGET A TILE");
 
-	drawPos = lastScreenViewCenter;
-	drawPos.x -= viewWidth/2 - 250*guiScale;
-	drawPos.y += viewHeight/2 - 80*guiScale;
+	section(-10, "INVENTORY");
+	row(guideKey(charKey_Eat), "EAT OR WEAR");
+	row(guideKey(charKey_Baby), "PICK UP OR DROP BABY");
+	row(guideKey(charKey_Pocket), "SHORTS POCKET");
+	row("SHIFT+" + guideKey(charKey_Pocket), "APRON POCKET");
+	row(guideKey(charKey_Backpack), "USE BACKPACK");
+	row("SHIFT+" + guideKey(charKey_Backpack), "SWAP IN BACKPACK");
+	row(guideKey(charKey_TakeOffBackpack), "REMOVE BACKPACK");
+	if (QuickBow::enabled) row("SHIFT+" + guideKey(charKey_TakeOffBackpack), "LOAD OR STOW BOW");
 
-	livingLifePage->hetuwDrawScaledHandwritingFont( "= MAKE SCREENSHOT", drawPos, guiScale );
-	drawPos.y -= lineHeight;
+	left = -177;
+	section(237, "VIEW");
+	row("LEFT/RIGHT", "ZOOM OR USE WHEEL");
+	row("CTRL+LEFT/RIGHT", "RESIZE OVERLAYS");
+	row(guideKey(charKey_FixCamera), bHoldDownTo_FixCamera ? "HOLD CAMERA STILL" : "LOCK CAMERA", toggle(cameraIsFixed));
+	row(guideKey(charKey_CameraPan), "HOLD TO PAN", toggle(bCameraPanning));
+	row(guideKey(charKey_ShowGrid), bHoldDownTo_ShowGrid ? "HOLD FOR GRID" : "TILE GRID", toggle(bDrawGrid));
+	row(guideKey(charKey_xRay), bHoldDownTo_XRay ? "HOLD FOR X-RAY" : "X-RAY", toggle(bxRay));
+	row(guideKey(charKey_ShowHostileTiles), "DANGER TILES", toggle(bDrawHostileTiles));
+	row(guideKey(charKey_TeachLanguage), "OBJECT TIMERS",
+	    iShowObjectTimers == 2 ? "HOVER" : (iShowObjectTimers == 1 ? "ALWAYS" : "OFF"));
 
-	setHelpColorSpecial();
-	snprintf(str, sizeof(str), "%c TOGGLE SHOW HELP", toupper(charKey_ShowHelp));
-	livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
-	drawPos.y -= lineHeight;
+	section(-10, "NAVIGATION");
+	row(guideKey(charKey_ShowCords), "COORDINATES", toggle(bDrawCords));
+	row("SHIFT+" + guideKey(charKey_ShowCords), "SET ORIGIN HERE");
+	row(guideKey(charKey_ShowHomeCords), "SAVED PLACES", toggle(bDrawHomeCords));
+	row(guideKey(charKey_CreateHome), "SAVE THIS LOCATION");
+	row("SHIFT+" + guideKey(charKey_CreateHome), "SAVE COORDINATES");
+	row("CTRL+SHIFT+" + guideKey(charKey_CreateHome), "SAVE GLOBAL COORDS");
+	row("SHIFT+" + guideKey(charKey_ShowMap), "PLAYER MAP", toggle(bDrawMap));
+	row(guideKey(charKey_MapZoomIn) + " / " + guideKey(charKey_MapZoomOut), "ZOOM PLAYER MAP");
 
-	if (cameraIsFixed) setHelpColorSpecial();
-	else setHelpColorNormal();
-	snprintf(str, sizeof(str), "%c TOGGLE FIX CAMERA", toupper(charKey_FixCamera));
-	livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
-	drawPos.y -= lineHeight;
-
-	if (bCameraPanning) setHelpColorSpecial();
-	else setHelpColorNormal();
-	snprintf(str, sizeof(str), "%c HOLD TO PAN CAMERA WITH MOUSE", toupper(charKey_CameraPan));
-	livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
-	drawPos.y -= lineHeight;
-
-	if (iDrawNames > 0) setHelpColorSpecial();
-	else setHelpColorNormal();
-	snprintf(str, sizeof(str), "%c TOGGLE SHOW NAMES", toupper(charKey_ShowNames));
-	livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
-	drawPos.y -= lineHeight;
-
-	if (HetuwMod::bShowChatLog) setHelpColorSpecial();
-	else setHelpColorNormal();
-	snprintf(str, sizeof(str), "%c TOGGLE CHAT LOG", toupper(charKey_ShowChatLog));
-	livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
-	drawPos.y -= lineHeight;
-
-	if (iShowObjectTimers > 0) setHelpColorSpecial();
-	else setHelpColorNormal();
-	const char *timerModeStr = iShowObjectTimers == 2 ? "HOVER" : (iShowObjectTimers == 1 ? "ALWAYS" : "NONE");
-	snprintf(str, sizeof(str), "%c OBJECT TIMERS: %s", toupper(charKey_TeachLanguage), timerModeStr);
-	livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
-	drawPos.y -= lineHeight;
-
-	if (bDrawCords) setHelpColorSpecial();
-	else setHelpColorNormal();
-	snprintf(str, sizeof(str), "%c TOGGLE SHOW CORDS", toupper(charKey_ShowCords));
-	livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
-	drawPos.y -= lineHeight;
-
-	if (iDrawPlayersInRangePanel > 0) setHelpColorSpecial();
-	else setHelpColorNormal();
-	snprintf(str, sizeof(str), "%c TOGGLE SHOW PLAYERS IN RANGE", toupper(charKey_ShowPlayersInRange));
-	livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
-	drawPos.y -= lineHeight;
-
-	if (bDrawHomeCords) setHelpColorSpecial();
-	else setHelpColorNormal();
-	snprintf(str, sizeof(str), "%c TOGGLE SHOW HOME CORDS", toupper(charKey_ShowHomeCords));
-	livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
-	drawPos.y -= lineHeight;
-
-	if (bDrawHostileTiles) setHelpColorSpecial();
-	else setHelpColorNormal();
-	snprintf(str, sizeof(str), "%c TOGGLE SHOW HOSTILE TILES", toupper(charKey_ShowHostileTiles));
-	livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
-	drawPos.y -= lineHeight;
-
-	if (bxRay) setHelpColorSpecial();
-	else setHelpColorNormal();
-	snprintf(str, sizeof(str), "%c X-RAY VISION", toupper(charKey_xRay));
-	livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
-	drawPos.y -= lineHeight;
-
-	if (bDrawYum) setHelpColorSpecial();
-	else setHelpColorNormal();
-	snprintf(str, sizeof(str), "%c FIND YUM", toupper(charKey_FindYum));
-	livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
-	drawPos.y -= lineHeight;
-
-	if (bDrawGrid) setHelpColorSpecial();
-	else setHelpColorNormal();
-	snprintf(str, sizeof(str), "%c SHOW GRID", toupper(charKey_ShowGrid));
-	livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
-	drawPos.y -= lineHeight;
-
-	setHelpColorNormal();
-
-	snprintf(str, sizeof(str), "%c - USE SHORTS POCKET", toupper(charKey_Pocket));
-	livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
-	drawPos.y -= lineHeight;
-
-	snprintf(str, sizeof(str), "SHIFT+%c - USE APRON POCKET", toupper(charKey_Pocket));
-	livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
-	drawPos.y -= lineHeight;
-
+	left = 224;
+	spacing = 24;
+	section(237, "TOOLS & PEOPLE");
+	row(guideKey(charKey_Search), "FIND OBJECT", toggle(!searchWordList.empty()));
+	row("SHIFT+" + guideKey(charKey_Search), "REMOVE LAST SEARCH");
+	row(guideKey(charKey_FindYum), bHoldDownTo_FindYum ? "HOLD TO FIND YUM" : "FIND YUM", toggle(bDrawYum));
 	if (minitechEnabled) {
-		drawPos.y -= lineHeight;
+		row(guideKey(charKey_Minitech), "CRAFTING GUIDE", toggle(!minitech::minitechMinimized));
+		row("CTRL+" + guideKey(charKey_Minitech), "SWITCH MAKE / USE");
+	}
+	row(guideKey(charKey_ShowNames), "PLAYER NAMES", iDrawNames == 2 ? "FULL" : (iDrawNames ? "FIRST" : "OFF"));
+	row(guideKey(charKey_ShowPlayersInRange), "PLAYER COUNT",
+	    iDrawPlayersInRangePanel == 2 ? "SERVER" : (iDrawPlayersInRangePanel ? "NEARBY" : "OFF"));
+	row(guideKey(charKey_ShowChatLog), "CHAT LOG", toggle(bShowChatLog));
+	row("/AFK", "AUTO EAT", toggle(YummyLife::AFK::isAFK()));
 
-		snprintf(str, sizeof(str), "%c TOGGLE CRAFTING GUIDE", toupper(charKey_Minitech));
-		livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
-		drawPos.y -= lineHeight;
-		snprintf(str, sizeof(str), "CTRL+%c TOGGLE MAKE/USE", toupper(charKey_Minitech));
-		livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
-		drawPos.y -= lineHeight;
+	section(-10, "EMOTES");
+	auto emote = [&](double x, int index, const string &key, const char *word) {
+		double lineY = y - index * 21;
+		gold();
+		hud.text(handwritingFont, key.c_str(), {x + 27, lineY}, alignRight, 27, 0.70);
+		ink();
+		hud.text(handwritingFont, word, {x + 41, lineY}, alignLeft, 128, 0.73);
+	};
+	for (int i = 0; i < 10; i++) {
+		Emotion *emotion = getEmotion(numberEmoteIndex(i));
+		if (emotion && emotion->triggerWord && emotion->triggerWord[0] == '/')
+			emote(left, i, to_string(i), emotion->triggerWord);
+	}
+	for (const auto &entry : keyEmoteMap) {
+		int i = entry.first - MG_KEY_F1;
+		emote(left + 187, i, "F" + to_string(i + 1), entry.second.c_str());
 	}
 
-	// YummyLife ...
-	drawPos.y -= lineHeight;
-
-	snprintf(str, sizeof(str), "/AFK - START AFK AUTO EAT");
-	livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
-	drawPos.y -= lineHeight;
-	// ...
-
-	drawPos = lastScreenViewCenter;
-	drawPos.x -= viewWidth/2 - 640*guiScale;
-	drawPos.y += viewHeight/2 - 80*guiScale;
-
-	snprintf(str, sizeof(str), "%c - USE BACKPACK", toupper(charKey_Backpack));
-	livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
-	drawPos.y -= lineHeight;
-	snprintf(str, sizeof(str), "SHIFT+%c - USE BACKPACK", toupper(charKey_Backpack));
-	livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
-	drawPos.y -= lineHeight;
-	snprintf(str, sizeof(str), "%c - TAKE OFF BACKPACK", toupper(charKey_TakeOffBackpack));
-	livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
-	drawPos.y -= lineHeight;
-	snprintf(str, sizeof(str), "%c - EAT / PUT CLOTHES ON", toupper(charKey_Eat));
-	livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
-	drawPos.y -= lineHeight;
-	snprintf(str, sizeof(str), "%c - PICK UP / DROP BABY", toupper(charKey_Baby));
-	livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
-	drawPos.y -= lineHeight;
-	snprintf(str, sizeof(str), "%c%c%c%c - MOVE", toupper(charKey_Up), toupper(charKey_Left), toupper(charKey_Down), toupper(charKey_Right));
-	livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
-	drawPos.y -= lineHeight;
-	snprintf(str, sizeof(str), "SHIFT+%c%c%c%c - USE/PICK UP ITEM", toupper(charKey_Up), toupper(charKey_Left), toupper(charKey_Down), toupper(charKey_Right));
-	livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
-	drawPos.y -= lineHeight;
-	snprintf(str, sizeof(str), "CTRL+%c%c%c%c - DROP / PICK ITEM FROM CONTAINER", toupper(charKey_Up), toupper(charKey_Left), toupper(charKey_Down), toupper(charKey_Right));
-	livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
-	drawPos.y -= lineHeight;
-	snprintf(str, sizeof(str), "ALT+%c%c%c%c - SWAP ITEM (WITH CONTAINER)", toupper(charKey_Up), toupper(charKey_Left), toupper(charKey_Down), toupper(charKey_Right));
-	livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
-	drawPos.y -= lineHeight;
-	if (charKey_TileStandingOn == ' ') snprintf(str, sizeof(str), "SPACE - USE/PICK UP ITEM ON THE TILE YOU ARE STANDING ON");
-	else snprintf(str, sizeof(str), "%c - USE/PICK UP ITEM ON THE TILE YOU ARE STANDING ON", toupper(charKey_TileStandingOn));
-	livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
-	drawPos.y -= lineHeight;
-	if (charKey_TileStandingOn == ' ') snprintf(str, sizeof(str), "CTRL+SPACE - DROP / PICK ITEM FROM CONTAINER");
-	else snprintf(str, sizeof(str), "CTRL+%c - DROP / PICK ITEM FROM CONTAINER", toupper(charKey_TileStandingOn));
-	livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
-	drawPos.y -= lineHeight;
-	if (charKey_TileStandingOn == ' ') snprintf(str, sizeof(str), "ALT+SPACE - SWAP ITEM (WITH CONTAINER)");
-	else snprintf(str, sizeof(str), "ALT+%c - SWAP ITEM (WITH CONTAINER)", toupper(charKey_TileStandingOn));
-	livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
-	drawPos.y -= lineHeight;
-	livingLifePage->hetuwDrawScaledHandwritingFont( "LEFTARROWKEY ZOOM IN", drawPos, guiScale );
-	drawPos.y -= lineHeight;
-	livingLifePage->hetuwDrawScaledHandwritingFont( "RIGHTARROWKEY ZOOM OUT", drawPos, guiScale );
-	drawPos.y -= lineHeight;
-	livingLifePage->hetuwDrawScaledHandwritingFont( "CTRL+ARROWKEYS SCALE GUI", drawPos, guiScale );
-	drawPos.y -= lineHeight;
-	snprintf(str, sizeof(str), "%c - REMEMBER CORDS WITH A NAME", toupper(charKey_CreateHome));
-	livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
-	drawPos.y -= lineHeight;
-	snprintf(str, sizeof(str), "SHIFT+%c - REMEMBER CUSTOM CORDS", toupper(charKey_CreateHome));
-	livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
-	drawPos.y -= lineHeight;
-	snprintf(str, sizeof(str), "CTRL+SHIFT+%c - REMEMBER GLOBAL CORDS", toupper(charKey_CreateHome));
-	livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
-	drawPos.y -= lineHeight;
-	snprintf(str, sizeof(str), "SHIFT+%c - RESET CORDS TO WHERE YOU ARE STANDING", toupper(charKey_ShowCords));
-	livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
-	drawPos.y -= lineHeight;
-
-	if (searchWordList.size() > 0) setHelpColorSpecial();
-	else setHelpColorNormal();
-	snprintf(str, sizeof(str), "%c - SEARCH FOR AN OBJECT", toupper(charKey_Search));
-	livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
-	drawPos.y -= lineHeight;
-	setHelpColorNormal();
-	snprintf(str, sizeof(str), "SHIFT+%c - DELETE LAST SEARCH WORD", toupper(charKey_Search));
-	livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
-	drawPos.y -= lineHeight;
-
-	snprintf(str, sizeof(str), "CTRL+MOUSECLICK - TILE BASED CLICK");
-	livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
-	drawPos.y -= lineHeight;
-
-	snprintf(str, sizeof(str), "SHIFT+M - OPEN PLAYER MAP");
-	livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
-	drawPos.y -= lineHeight;
-
-	if (connectedToMainServer && arcRunningSince > 0) {
-		drawPos = lastScreenViewCenter;
-		drawPos.x += viewWidth/2 - 440*guiScale;
-		drawPos.y += viewHeight/2 - 30*guiScale;
-		snprintf(str, sizeof(str), "MAP RUNNING SINCE: %s", getArcTimeStr().c_str());
-		livingLifePage->hetuwDrawScaledHandwritingFont( str, drawPos, guiScale );
-	}
+	ink();
+	hud.text(handwritingFont, "TYPE AN EMOTE IN CHAT TO KEEP IT", {-588, -269}, alignLeft, 355, 0.72);
+	hud.text(handwritingFont, "EDIT KEYS IN YUMMYLIFE.CFG", {-177, -269}, alignLeft, 350, 0.72);
+	string footer = guideKey(charKey_MakePhoto) + "   SCREENSHOT";
+	if (connectedToMainServer && arcRunningSince > 0) footer += "     MAP   " + getArcTimeStr();
+	hud.text(handwritingFont, footer.c_str(), {585, -269}, alignRight, 360, 0.72);
 }
+
 
 // YummyLife baby feed timers: the server never shares other players' hunger,
 // but feeding events ARE visible: justAte in PUs, nursing while held by a
@@ -6539,14 +6393,11 @@ void HetuwMod::drawTempReadout() {
 
 	char sBuf[32];
 	snprintf(sBuf, sizeof(sBuf), "%d%% %s", pct, label);
-	doublePair drawPos = lastScreenViewCenter;
-	// centred above the panel art's handwritten TEMP. METER label
-	// (screen x +373..+471); x +480..+607 is the bar, where the
-	// sliding arrow would collide with the number
-	drawPos.x += 422;
-	drawPos.y -= viewHeight/2 - 44;
-	setDrawColor( 0, 0, 0, 1 );
-	livingLifePage->hetuwDrawScaledHandwritingFont( sBuf, drawPos, 0.72, alignCenter );
+	// Leave the arrow free to travel across the meter on the right.
+	if (heat < 0.45) setDrawColor(0.08, 0.30, 0.49, 1);
+	else if (heat <= 0.55) setDrawColor(0.05, 0.36, 0.25, 1);
+	else setDrawColor(0.62, 0.20, 0.09, 1);
+	hudLayout().text(handwritingFont, sBuf, { 422, -316 }, alignCenter, 106, 0.72);
 }
 
 // YummyLife: hovering a container lists its contents next to the cursor
