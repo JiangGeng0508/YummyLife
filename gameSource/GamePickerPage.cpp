@@ -1,4 +1,5 @@
 #include "GamePickerPage.h"
+#include "buttonStyle.h"
 
 #include "dataSync.h"
 
@@ -36,11 +37,13 @@ GamePickerPage::GamePickerPage()
         mDownloadButtons[i] = new TextButton( mainFont, 420, y, "DOWNLOAD" );
         mDeleteButtons[i] = new TextButton( mainFont, 250, y, "DELETE" );
         for( TextButton *b : { mPlayButtons[i], mDownloadButtons[i], mDeleteButtons[i] } ) {
+            setButtonStyle( b );
             addComponent( b );
             b->addActionListener( this );
         }
         mVersions[i] = -1;
     }
+    setButtonStyle( &mCancelButton );
     addComponent( &mCancelButton );
     mCancelButton.addActionListener( this );
 }

@@ -122,6 +122,7 @@ class DropDownSet : public PageComponent, public ActionListenerList {
 
         virtual void pointerMove( float inX, float inY );
         virtual void pointerDown( float inX, float inY );
+        virtual void pointerUp( float inX, float inY );
 
         virtual void keyDown( unsigned char inASCII );
         virtual void specialKeyDown( int inKeyCode );
@@ -174,6 +175,10 @@ class DropDownSet : public PageComponent, public ActionListenerList {
         // row under pointer, or keyboard highlight, while open
         // -1 for none
         int mHighlightRow;
+
+        // Distinct from both negative results of getRowAt.
+        static const int noPress = -3;
+        int mPressedRow = noPress;
 
         // header hover
         char mHeaderHover;

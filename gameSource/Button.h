@@ -23,11 +23,12 @@ class Button : public PageComponent, public ActionListenerList {
 
         virtual void setPixelSize( double inPixelSize );
 
-        // set the tool tip that will be passed up the parent chain
-        // when this button is moused over
+        // Shown next to the pointer while this button is hovered.
         // NULL disables tip display for this button
         // copied internally
-        virtual void setMouseOverTip( const char *inTipMessage );
+        // Prefer above when another row of controls is directly below.
+        virtual void setMouseOverTip( const char *inTipMessage,
+                                      bool inPreferAbove = false );
         
         
         // overrides to clear state when made invisible
@@ -65,6 +66,8 @@ class Button : public PageComponent, public ActionListenerList {
         // ( 0.75, 0.75, 0.75, 1 );
         virtual void setHoverBorderColor(
             float r, float g, float b, float a );
+
+        void setDragOverBorderColor( float r, float g, float b, float a );
         
 
         // if we think about the button border as being
@@ -99,6 +102,8 @@ class Button : public PageComponent, public ActionListenerList {
     protected:
 
         virtual void clearState();
+
+        bool getCursorTip( CursorTip &outTip ) override;
         
         virtual void step();
         
@@ -120,6 +125,8 @@ class Button : public PageComponent, public ActionListenerList {
         double mWide, mHigh, mPixWidth;
         
         char *mMouseOverTip;
+        double mHoverX;
+        bool mPreferTipAbove = false;
 
 
         char isInside( float inX, float inY );
@@ -146,6 +153,7 @@ class Button : public PageComponent, public ActionListenerList {
         FloatColor mDragOverFillColor;
         
         FloatColor mHoverBorderColor;
+        FloatColor mDragOverBorderColor;
 
         double mBracketCoverLength;
 

@@ -11,7 +11,7 @@
 #include "lifeTokens.h"
 #include "fitnessScore.h"
 
-#include "settingsToggle.h"
+#include <algorithm>
 
 #include "minorGems/game/Font.h"
 #include "minorGems/game/game.h"
@@ -39,6 +39,7 @@ static JenkinsRandomSource randSource;
 
 
 extern Font *mainFont;
+extern Font *smallFont;
 extern char gameLoadingFinished();
 
 
@@ -50,16 +51,12 @@ extern char isAHAP;
 extern char tholCompat;
 
 
-extern SpriteHandle instructionsSprite;
-
 extern char loginEditOverride;
 
 // YummyLife: Used for version checking
 extern int versionNumber;
 extern int softwareVersionNumber;
 extern const char *yumSubVersion;
-
-int selectedAccountIndexForEdit = -1;
 
 // These are only set when getModdedClientUpdateStatus() is called, and is successful
 int latestMajorClientVersion = -1;
@@ -102,80 +99,85 @@ static char *getLineageServerURL() {
 
 
 ExistingAccountPage::ExistingAccountPage()
-        : mEmailField( mainFont, 380, 275, 10, false,
-                       translate( "email" ),
+        : mEmailField( mainFont, -410, 92, 10, false,
+                       tholCompat ? translateWithDefault( "username", "USERNAME:" )
+                                  : translate( "email" ),
                        NULL,
                        // forbid only spaces and backslash and 
                        // single/double quotes 
                        "\"' \\" ),
-          mKeyField( mainFont, 380, 205, 15, true,
+          mKeyField( mainFont, -410, -12, 15, true,
                      translate( "accountKey" ),
                      // allow only ticket code characters
                      "23456789ABCDEFGHJKLMNPQRSTUVWXYZ-" ),
-          mAtSignButton( mainFont, 480, 70, "@" ),
-          mPasteButton( mainFont, 380, 70, translate( "paste" ), 'v', 'V' ),
-          mPasteEmailButton( mainFont, 380, 70, translate( "paste" ), 'v', 'V' ),
-          mDisableCustomServerButton( mainFont, 0, 220, 
+          mAtSignButton( mainFont, -84, 92, "@" ),
+          mPasteButton( mainFont, -172, -12, translate( "paste" ), 'v', 'V' ),
+          mPasteEmailButton( mainFont, -172, 92, translate( "paste" ), 'v', 'V' ),
+          mDisableCustomServerButton( mainFont, 320, 204,
                                       translate( "disableCustomServer" ) ),
-          mLoginButton( mainFont, 535, -280, translate( "loginButton") ),
-          mFriendsButton( mainFont, 385, -280, translateWithDefault( "yummyLifeTwinsButton", "TWINS") ),
-          mGenesButton( mainFont, 0, -65, translateWithDefault( "yummyLifeGenesButton", "LIFE DATA" ) ),
-          mFamilyTreesButton( mainFont, 0, -140, translate( "familyTrees" ) ),
-          mClearAccountButton( mainFont, 120, 135, translateWithDefault( "yummyLifeClearButton", "CLEAR") ),
-          mChangeAccountButton( mainFont, 330, 135, translateWithDefault( "yummyLifeChangeAccountButton", "ACCNT MNGR") ),
-          mShareAccountButton( mainFont, 540, 135, translateWithDefault( "yummyLifeShareAccountButton", "SHARE") ),
-          mCancelButton( mainFont, -530, -280, translate( "quit" ) ),
-          mSettingsButton( mainFont, -522, 275, translate( "settingsButton" ) ),
-          mYumConfigButton( mainFont, -346, 275,
+          mNextButton( mainFont, -320, -272,
+                       translateWithDefault( "nextButton", "NEXT" ) ),
+          mBackButton( mainFont, -454, -272, translate( "backButton" ) ),
+          mLoginButton( mainFont, -186, -272,
+                        translateWithDefault( "playButton", "PLAY" ) ),
+          mFriendsButton( mainFont, -320, 84, translateWithDefault( "yummyLifeTwinsButton", "TWINS") ),
+          mGenesButton( mainFont, -454, -120, translateWithDefault( "yummyLifeGenesButton", "LIFE DATA" ) ),
+          mFamilyTreesButton( mainFont, -186, -120, translate( "familyTrees" ) ),
+          mClearAccountButton( mainFont, -514, -120, translateWithDefault( "yummyLifeClearButton", "CLEAR") ),
+          mChangeAccountButton( mainFont, -320, -120, translateWithDefault( "yummyLifeChangeAccountButton", "ACCNT MNGR") ),
+          mShareAccountButton( mainFont, -126, -120, translateWithDefault( "yummyLifeShareAccountButton", "SHARE") ),
+          mCancelButton( mainFont, 320, -272, translate( "quit" ) ),
+          mSettingsButton( mainFont, 0, 0, translate( "settingsButton" ) ),
+          mYumConfigButton( mainFont, 0, 0,
                             translateWithDefault( "yummyLifeConfigButton",
                                                   "CONFIG" ) ),
           mReviewButton( mainFont, -400, -200, 
                          translate( "postReviewButton" ) ),
-          mRetryButton( mainFont, -100, 198, translate( "retryButton" ) ),
-          mRedetectButton( mainFont, 100, 198, translate( "redetectButton" ) ),
-          mViewAccountButton( mainFont, 300, 60, translate( "view" ) ),
-          mTutorialButton( mainFont, 205, -280, translate( "tutorial" ) ),
-          mTutOneButton( mainFont, 165, -220, translateWithDefault( "yummyLifeTutOneButton", "T#1" ) ),
-          mTutTwoButton( mainFont, 245, -220, translateWithDefault( "yummyLifeTutTwoButton", "T#2" ) ),
-          mServicesButton( mainFont, -175, 275, translateWithDefault( "services", "SERVICES" ) ),
-          mAHAPSettingsButton( mainFont, -522, 0, 
-                               translate( "ahapSettings" ) ),
-          mNextImageButton( mainFont, -340, -160, translateWithDefault("yummyNextImageButton", "NEXT")),
-          mPrevImageButton( mainFont, -460, -160, translateWithDefault("yummyPrevImageButton", "PREV")),
-          mUpdateYummyLifeButton( mainFont, -280, -280, translateWithDefault("yummyUpdateYummyLifeButton", "UPDATE YUMMYLIFE")),
+          mRetryButton( mainFont, 212, 204, translate( "retryButton" ) ),
+          mRedetectButton( mainFont, 428, 204, translate( "redetectButton" ) ),
+          mViewAccountButton( mainFont, -514, -120, translate( "view" ) ),
+          mTutorialButton( mainFont, 0, 0, translate( "tutorial" ) ),
+          mTutOneButton( mainFont, 0, 0, translateWithDefault( "yummyLifeTutOneButton", "T#1" ) ),
+          mTutTwoButton( mainFont, 0, 0, translateWithDefault( "yummyLifeTutTwoButton", "T#2" ) ),
+          mServicesButton( mainFont, 0, 0, translateWithDefault( "services", "SERVICES" ) ),
+          mAHAPSettingsButton( mainFont, 0, 0, translate( "ahapSettings" ) ),
+          mNextImageButton( smallFont, 540, 104, translateWithDefault("yummyNextImageButton", "NEXT")),
+          mPrevImageButton( smallFont, 100, 104, translateWithDefault("yummyPrevImageButton", "PREV")),
+          mUpdateYummyLifeButton( mainFont, 0, 0, translateWithDefault("yummyUpdateYummyLifeButton", "UPDATE YUMMYLIFE")),
 
-          mAcntPrevButton( mainFont, -580, 260, translateWithDefault( "accountPrev", "<" ) ),
-          mAcntNextButton( mainFont, -530, 260, translateWithDefault( "accountNext", ">" ) ),
-          mAcntSelectButton( mainFont, -450, 260, translateWithDefault( "accountSelect", "S" ) ),
-          mAcntEditButton( mainFont, -400, 260, translateWithDefault( "accountEdit", "E" ) ),
-          mAcntDeleteButton( mainFont, -350, 260, translateWithDefault( "accountDelete", "D" ) ),
-          mAcntDeleteConfirmButton( mainFont, -350, 260, translateWithDefault( "accountDeleteConfirm", "?" ) ),
-          mAcntNewButton( mainFont, -300, 260, translateWithDefault( "accountNew", "+" ) ),
-          mAcntCloseButton( mainFont, -200, 260, translateWithDefault( "accountClose", "X" ) ),
+          mAcntPrevButton( mainFont, -550, 194, translateWithDefault( "accountPrev", "<" ) ),
+          mAcntNextButton( mainFont, -490, 194, translateWithDefault( "accountNext", ">" ) ),
+          mAcntSelectButton( mainFont, -406, 194, translateWithDefault( "accountSelect", "S" ) ),
+          mAcntEditButton( mainFont, -346, 194, translateWithDefault( "accountEdit", "E" ) ),
+          mAcntDeleteButton( mainFont, -286, 194, translateWithDefault( "accountDelete", "D" ) ),
+          mAcntDeleteConfirmButton( mainFont, -286, 194, translateWithDefault( "accountDeleteConfirm", "?" ) ),
+          mAcntNewButton( mainFont, -226, 194, translateWithDefault( "accountNew", "+" ) ),
+          mAcntCloseButton( mainFont, -90, 194, translateWithDefault( "accountClose", "X" ) ),
 
-          mAcntConfirmButton( mainFont, -280, -150, translateWithDefault( "accountConfirm", "Confirm" ) ),
-          mAcntCancelButton( mainFont, -490, -150, translateWithDefault( "accountCancel", "Cancel" ) ),
-          mAcntPasteButton( mainFont, -540, 260, translate( "paste" ), 'v', 'V' ),
-          mAccessTokenCopyButton( mainFont, -350, 160, translateWithDefault( "accessTokenCopy", "Copy Access Token" ) ),
-          mDeleteSharedAccountButton( mainFont, -380, -60, translateWithDefault( "deleteSharedAccount", "Delete Shared Account" ) ),
-          mAcntEmailField( mainFont, -335, 150, 8, false,
+          mAcntConfirmButton( mainFont, -196, -244, translateWithDefault( "accountConfirm", "Confirm" ) ),
+          mAcntCancelButton( mainFont, -444, -244, translateWithDefault( "accountCancel", "Cancel" ) ),
+          mAcntEmailField( mainFont, -270, 92, 8, false,
                            translate( "email" ),
                            NULL,
                            "\"' \\" ),
-          mAcntKeyField( mainFont, -335, 80, 10, true,
+          mAcntKeyField( mainFont, -270, 16, 10, true,
                            translate( "accountKey" ),
                            "0123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-" ),
-          mAcntNotesField( mainFont, -335, 10, 8, false,
+          mAcntNotesField( mainFont, -270, -60, 8, false,
                            translateWithDefault( "yummyLifeAccountNotesField", "NOTES" ),
                             NULL,
                             NULL ),
 
-          mTholSpawnModeButton( mainFont, 185, -180, "RANDOM" ),
-          mTholFamilyField( mainFont, 400, -180, 7, true,
+          mAcntPasteButton( mainFont, -500, 194, translate( "paste" ), 'v', 'V' ),
+          mAccessTokenCopyButton( mainFont, -320, 92, translateWithDefault( "accessTokenCopy", "Copy Access Token" ) ),
+          mDeleteSharedAccountButton( mainFont, -320, -148, translateWithDefault( "deleteSharedAccount", "Delete Shared Account" ) ),
+
+          mTholSpawnModeButton( mainFont, -500, -60, "RANDOM" ),
+          mTholFamilyField( mainFont, -232, -60, 7, true,
                             NULL,
                             // 2HOL family names are stored in caps
                             "ABCDEFGHIJKLMNOPQRSTUVWXYZ" ),
-          mTholSeedField( mainFont, 400, -180, 7, false,
+          mTholSeedField( mainFont, -232, -60, 7, false,
                           NULL,
                           NULL,
                           // spaces split and hash ends the LOGIN message
@@ -184,15 +186,51 @@ ExistingAccountPage::ExistingAccountPage()
           mYumRebirth( mainFont, -200, -100, -10.0, -50.0 ),
           mPageActiveStartTime( 0 ),
           mFramesCounted( 0 ),
-          mFPSMeasureDone( false ),
-          mHideAccount( false ) {
+          mFPSMeasureDone( false ) {
     
     
     if( userEmail != NULL && accountKey != NULL ) {
         mEmailField.setText( userEmail );
         mKeyField.setText( accountKey );
+        mPlayPane = userEmail[0] && accountKey[0];
         }
 
+    mEmailField.setLabelTop( true );
+    mKeyField.setLabelTop( true );
+    mEmailField.setWidth( 340 );
+    mKeyField.setWidth( 340 );
+    mTholFamilyField.setWidth( 344 );
+    mTholSeedField.setWidth( 344 );
+    mAcntEmailField.setWidth( 360 );
+    mAcntKeyField.setWidth( 360 );
+    mAcntNotesField.setWidth( 360 );
+
+    mPasteButton.setSize( 112, 48 );
+    mPasteEmailButton.setSize( 112, 48 );
+    mAtSignButton.setSize( 48, 48 );
+    mNextButton.setSize( 520, 60 );
+    mBackButton.setSize( 252, 60 );
+    mLoginButton.setSize( 252, 60 );
+    mFriendsButton.setSize( 520, 60 );
+    mGenesButton.setSize( 252, 56 );
+    mFamilyTreesButton.setSize( 252, 56 );
+    mClearAccountButton.setSize( 132, 56 );
+    mShareAccountButton.setSize( 132, 56 );
+    mPrevImageButton.setSize( 80, 48 );
+    mNextImageButton.setSize( 80, 48 );
+    mRetryButton.setSize( 196, 52 );
+    mRedetectButton.setSize( 196, 52 );
+    for( TextButton *button : { &mAcntPrevButton, &mAcntNextButton,
+                                &mAcntSelectButton, &mAcntEditButton,
+                                &mAcntDeleteButton, &mAcntDeleteConfirmButton,
+                                &mAcntNewButton, &mAcntCloseButton } ) {
+        button->setSize( 52, 52 );
+        }
+    mAcntConfirmButton.setSize( 216, 56 );
+    mAcntCancelButton.setSize( 216, 56 );
+
+    setButtonStyle( &mNextButton );
+    setButtonStyle( &mBackButton );
     setButtonStyle( &mLoginButton );
     setButtonStyle( &mFriendsButton );
     setButtonStyle( &mGenesButton );
@@ -216,8 +254,8 @@ ExistingAccountPage::ExistingAccountPage()
     setButtonStyle( &mServicesButton );
     setButtonStyle( &mAHAPSettingsButton );
 
-    setButtonStyle( &mNextImageButton );
-    setButtonStyle( &mPrevImageButton );
+    setDarkButtonStyle( &mNextImageButton );
+    setDarkButtonStyle( &mPrevImageButton );
 
     setButtonStyle( &mUpdateYummyLifeButton );
 
@@ -238,17 +276,8 @@ ExistingAccountPage::ExistingAccountPage()
     setButtonStyle( &mDeleteSharedAccountButton );
     setButtonStyle( &mTholSpawnModeButton );
 
-    // draw attention to login button
-    mLoginButton.setNoHoverColor( 1, 1, 0, 1 );
-    mLoginButton.setHoverColor( 1, 1, 0, 1 );
-    mLoginButton.setDragOverColor( 1, 1, 0, 1 );
-    mLoginButton.setHoverBorderColor( 1, 1, 0, 1 );
-    
-    
-    mFields[0] = &mEmailField;
-    mFields[1] = &mKeyField;
-
-    
+    addComponent( &mNextButton );
+    addComponent( &mBackButton );
     addComponent( &mLoginButton );
     addComponent( &mFriendsButton );
     addComponent( &mGenesButton );
@@ -304,6 +333,8 @@ ExistingAccountPage::ExistingAccountPage()
 
     //addComponent( &mYumRebirth ); Yummylife: Disabled for now
     
+    mNextButton.addActionListener( this );
+    mBackButton.addActionListener( this );
     mLoginButton.addActionListener( this );
     mFriendsButton.addActionListener( this );
     mGenesButton.addActionListener( this );
@@ -370,16 +401,13 @@ ExistingAccountPage::ExistingAccountPage()
 
     mChangeGameButton = NULL;
 #ifdef MOBILE
-    mChangeGameButton = new TextButton( mainFont, 450, -60, "CHANGE GAME" );
+    mChangeGameButton = new TextButton( mainFont, 0, 0, "CHANGE GAME" );
     setButtonStyle( mChangeGameButton );
     addComponent( mChangeGameButton );
     mChangeGameButton->addActionListener( this );
 #endif
 
     mDisableCustomServerButton.addActionListener( this );
-
-    mChangeAccountButton.setVisible( true );
-    mShareAccountButton.setVisible( HetuwMod::bEnableSharedAccountFeatures );
 
     mRetryButton.setVisible( false );
     mRedetectButton.setVisible( false );
@@ -399,8 +427,23 @@ ExistingAccountPage::ExistingAccountPage()
     mAcntCloseButton.setVisible( false );
     
     mAtSignButton.setMouseOverTip( translate( "atSignTip" ) );
+    mSettingsButton.setMouseOverTip(
+        translateWithDefault( "gameSettingsTip", "CHANGE GAME SETTINGS" ) );
+    mCancelButton.setMouseOverTip(
+        translateWithDefault( "quitGameTip", "CLOSE THE GAME" ), true );
+    mPasteEmailButton.setMouseOverTip(
+        translateWithDefault( "pasteEmailTip", "PASTE YOUR EMAIL ADDRESS" ) );
+    mPasteButton.setMouseOverTip(
+        translateWithDefault( "pasteKeyTip", "PASTE YOUR ACCOUNT KEY" ) );
+    mViewAccountButton.setMouseOverTip(
+        translateWithDefault( "viewAccountTip", "SHOW OR HIDE ACCOUNT DETAILS" ) );
 
-    mLoginButton.setMouseOverTip( translateWithDefault( "yummyLifeLoginButtonTip", "PLAY ONLINE - GOOD LUCK <3") );
+    mNextButton.setMouseOverTip(
+        translateWithDefault( "nextToGameTip", "CHOOSE HOW TO PLAY" ), true );
+    mBackButton.setMouseOverTip(
+        translateWithDefault( "backToAccountTip", "BACK TO ACCOUNT DETAILS" ), true );
+    mLoginButton.setMouseOverTip(
+        translateWithDefault( "yummyLifeLoginButtonTip", "PLAY ONLINE - GOOD LUCK <3" ), true );
     mClearAccountButton.setMouseOverTip( translate( "clearAccountTip" ) );
     mChangeAccountButton.setMouseOverTip( translateWithDefault( "yummyLifeChangeAccountButtonTip", "SWITCH TO A DIFFERENT ACCOUNT") );
     mShareAccountButton.setMouseOverTip( translateWithDefault( "yummyLifeShareAccountButtonTip", "SAFELY SHARE ACCOUNT WITH FRIENDS") );
@@ -448,11 +491,9 @@ ExistingAccountPage::ExistingAccountPage()
         }
     }
 
-    // to dodge quit message
-    setTipPosition( true );
-
-    // Overrides above code, places on same height of "YummyLife Vx - Oliver"
-    setCustomTipHeight(mServicesButton.getPosition().y + 50);
+    // Timed notifications stay above the menu.
+    setCustomTipHeight( 300 );
+    setStatusPosition( true );
     
     // YummyLife: Initilize the gallery
     YummyLife::Gallery::initGallery("screenShots");
@@ -469,13 +510,11 @@ ExistingAccountPage::ExistingAccountPage()
         mPrevImageButton.setVisible(false);
     }else{
         // Set bounds, and load a random image
-        YummyLife::Gallery::setGalleryMaxDimensions(400, 300);
+        YummyLife::Gallery::setGalleryMaxDimensions( 340, 160 );
         YummyLife::Gallery::loadRandomGalleryImage();
     }
 
-    if(true) {
-        YummyLife::AccountManager::loadSavedAccounts();
-    }
+    YummyLife::AccountManager::loadSavedAccounts();
 }
           
         
@@ -488,6 +527,7 @@ ExistingAccountPage::~ExistingAccountPage() {
 void ExistingAccountPage::clearFields() {
     mEmailField.setText( "" );
     mKeyField.setText( "" );
+    mPlayPane = false;
     }
 
 
@@ -499,271 +539,297 @@ void ExistingAccountPage::showReviewButton( char inShow ) {
 
 
 void ExistingAccountPage::showDisableCustomServerButton( char inShow ) {
-    mDisableCustomServerButton.setVisible( inShow );
+    mOfferDisableServer = inShow;
+    mDisableCustomServerButton.setVisible( inShow && !mRetryButton.isVisible() );
     }
 
 
+
+
+static std::string fieldText( TextField &field ) {
+    char *text = field.getText();
+    std::string result( text );
+    delete [] text;
+    return result;
+    }
+
+
+// TextField holds a global focus pointer, even if a parent hides it.
+static void showField( TextField &field, bool visible ) {
+    if( !visible && field.isFocused() ) field.unfocus();
+    field.setVisible( visible );
+    }
 
 
 void ExistingAccountPage::makeActive( char inFresh ) {
-
-    mAHAPSettingsButton.setVisible( isAHAP );
-
     mYumRebirth.onMakeActive();
-
-
-    useContentSettings();
-    
-    int tutorialEnabled = 
-        SettingsManager::getIntSetting( "tutorialEnabled", 0 );
-    
-    useMainSettings();
-    
-    
-    if( tutorialEnabled && 
-        SettingsManager::getIntSetting( "tutorialDone", 0 ) ) {
-        
-        mTutorialButton.setVisible( true );
-        }
-    else {
-        // tutorial disabled,
-        // or 
-        // tutorial enabled, and they haven't completed it yet, so
-        // tutorial forced anyway (don't need to show button for it)
-        mTutorialButton.setVisible( false );
-        }
-
     mFramesCounted = 0;
-    mPageActiveStartTime = game_getCurrentTime();    
-    
-    // don't re-measure every time we return to this screen
-    // it slows the player down too much
-    // re-measure only at first-startup
-    //mFPSMeasureDone = false;
-    
-    mLoginButton.setVisible( false );
-    mTutorialButton.setVisible( false );
-    mFriendsButton.setVisible( false );
-    mGenesButton.setVisible( false );
-    
-    int skipFPSMeasure = SettingsManager::getIntSetting( "skipFPSMeasure", 0 );
-    
-    if( skipFPSMeasure ) {
-        mFPSMeasureDone = true;
-        mRetryButton.setVisible( false );
-        mRedetectButton.setVisible( false );
-        }
+    mPageActiveStartTime = game_getCurrentTime();
 
-    if( mFPSMeasureDone && ! mRetryButton.isVisible() ) {
-        // skipping measure OR we are returning to this page later
-        // and not measuring again
-        mLoginButton.setVisible( true );
-        mTutorialButton.setVisible( true );
-        mFriendsButton.setVisible( true );
+    if( SettingsManager::getIntSetting( "skipFPSMeasure", 0 ) ) {
+        mFPSMeasureDone = true;
+        }
+    else if( mRetryButton.isVisible() ) {
+        mFPSMeasureDone = false;
+        }
+    mRetryButton.setVisible( false );
+    mRedetectButton.setVisible( false );
+    // Quick load allows login while the banks load in the background.
+    mCanStart = mFPSMeasureDone || !gameLoadingFinished();
+    if( mFPSMeasureDone ) {
         triggerLifeTokenUpdate();
         triggerFitnessScoreUpdate();
         }
-    else if( mFPSMeasureDone && mRetryButton.isVisible() ) {
-        // left screen after failing
-        // need to measure again after returning
-        mRetryButton.setVisible( false );
-        mRedetectButton.setVisible( false );
-        mFPSMeasureDone = false;
-        }
-    
-    setChangeAccountWindow( false );
-    setEditAccountWindow( false );
 
-    int pastSuccess = SettingsManager::getIntSetting( "loginSuccess", 0 );
-    pastSuccess = true; // YummyLife: Always hide fields if possible
+    char *url = getLineageServerURL();
+    mLineageAvailable = url[0] && isURLLaunchSupported();
+    delete [] url;
 
-    char *emailText = mEmailField.getText();
-    char *keyText = mKeyField.getText();
-
-    // don't hide field contents unless there is something to hide
-    if( ! pastSuccess || 
-        ( strcmp( emailText, "" ) == 0 
-          &&
-          strcmp( keyText, "" ) == 0 ) ) {
-
-        mEmailField.focus();
-
-        mFamilyTreesButton.setVisible( false );
-        }
-    else {
-        mEmailField.unfocus();
-        mKeyField.unfocus();
-        
-        mEmailField.setContentsHidden( true );
-        mKeyField.setContentsHidden( true );
-        
-        char *url = getLineageServerURL();
-
-        char show = ( strcmp( url, "" ) != 0 )
-            && isURLLaunchSupported();
-        mFamilyTreesButton.setVisible( show );
-        delete [] url;
-        }
-    
-    delete [] emailText;
-    delete [] keyText;
-    
-    mPasteButton.setVisible( false );
-    mPasteEmailButton.setVisible( false );
-    mAtSignButton.setVisible( false );
-
+    showEditAccountWindow = false;
+    showChangeAccountWindow = false;
+    inSaveAccountProcess = false;
+    confirmDeleteAccount = false;
     mTutOneButton.setVisible( false );
     mTutTwoButton.setVisible( false );
 
-    int reviewPosted = SettingsManager::getIntSetting( "reviewPosted", 0 );
-    
-    if( reviewPosted ) {
-        mReviewButton.setLabelText( translate( "updateReviewButton" ) );
-        }
-    else {
-        mReviewButton.setLabelText( translate( "postReviewButton" ) );
-        }
-
-    // YumLife: always show review button
-    mReviewButton.setVisible( true );
-
-    if( SettingsManager::getIntSetting( "useSteamUpdate", 0 ) ) {
-        if( ! loginEditOverride ) {
-            mEmailField.setVisible( false );
-            mKeyField.setVisible( false );
-            mEmailField.unfocus();
-            mKeyField.unfocus();
-            
-            mClearAccountButton.setVisible( false );
-            
-            mViewAccountButton.setVisible( true );
-            mHideAccount = true;
-            }
-        else {
-            mEmailField.setVisible( true );
-            mKeyField.setVisible( true );       
-     
-            mClearAccountButton.setVisible( true );
-
-            mEmailField.setContentsHidden( false );
+    mSteamAccount = SettingsManager::getIntSetting( "useSteamUpdate", 0 ) &&
+                    !loginEditOverride;
+    if( loginEditOverride ) {
+        loginEditOverride = false;
+        showPlayPane( false );
+        if( mEmailField.isVisible() ) {
             mKeyField.setContentsHidden( false );
             mEmailField.focus();
-            
-            loginEditOverride = false;
-            
-            mViewAccountButton.setVisible( false );
-            mHideAccount = false;
+            updateFieldButtons();
             }
         }
     else {
-        mHideAccount = false;
-        mViewAccountButton.setVisible( false );
+        // Visiting settings or cancelling TWINS preserves the current step.
+        showPlayPane( mPlayPane );
         }
     }
-
 
 
 void ExistingAccountPage::makeNotActive() {
-    for( int i=0; i<2; i++ ) {
-        mFields[i]->unfocus();
+    for( TextField *field : { &mEmailField, &mKeyField, &mTholFamilyField,
+                              &mTholSeedField, &mAcntEmailField, &mAcntKeyField,
+                              &mAcntNotesField } ) {
+        field->unfocus();
         }
     }
 
 
-
-void ExistingAccountPage::hideLeftScreenItems(bool hide) {
-    mNextImageButton.setVisible(!hide);
-    mPrevImageButton.setVisible(!hide);
-    mSettingsButton.setVisible(!hide);
-    mYumConfigButton.setVisible(!hide);
-    mServicesButton.setVisible(!hide);
-}
-
-// YummyLife: This function is used to show/hide the change account window, and set the hovered account index when opening
-void ExistingAccountPage::setChangeAccountWindow(bool open, int hoveredAccountIndexOverride) {
-    confirmDeleteAccount = false;
-    showChangeAccountWindow = open;
-    hideLeftScreenItems(showChangeAccountWindow);
-
-    mAcntNextButton.setVisible(showChangeAccountWindow);
-    mAcntPrevButton.setVisible(showChangeAccountWindow);
-    mAcntDeleteButton.setVisible(showChangeAccountWindow);
-    mAcntDeleteConfirmButton.setVisible(false);
-    mAcntSelectButton.setVisible(showChangeAccountWindow);
-    mAcntEditButton.setVisible(showChangeAccountWindow);
-    mAcntNewButton.setVisible(showChangeAccountWindow);
-    mAcntCloseButton.setVisible(showChangeAccountWindow);
-
-    mAcntEmailField.setVisible(false);
-    mAcntKeyField.setVisible(false);
-    mAcntNotesField.setVisible(false);
-    mAcntConfirmButton.setVisible(false);
-    mAcntCancelButton.setVisible(false);
-    mAcntPasteButton.setVisible(false);
-
-    mAccessTokenCopyButton.setVisible(false);
-    mDeleteSharedAccountButton.setVisible(false);
-    shouldSharedAccountOptionsBeVisable = false;
-
-    if(showChangeAccountWindow) {
-        // Currently have a shared account selected
-        if(YummyLife::AccountManager::loginSharedAccountIndex != -1) {
-            selectedAccountIndex = YummyLife::AccountManager::loginSharedAccountIndex;
-        } else {
-            selectedAccountIndex = YummyLife::AccountManager::findMatchingLocalAccount(
-                mEmailField.getText(),
-                mKeyField.getText()
-            );
-        }
-        printf("selectedAccountIndex = %d\n", selectedAccountIndex);
-
-        // Choose either override index, or selected index, or 0
-        if(hoveredAccountIndexOverride != -1) hoveredAccountIndex = hoveredAccountIndexOverride;
-        else if(hoveredAccountIndex == -1) 
-            hoveredAccountIndex = (selectedAccountIndex != -1) ? selectedAccountIndex : 0;
+void ExistingAccountPage::setSignal( const char *inSignal ) {
+    // The game switches pages directly when consuming a signal.
+    makeNotActive();
+    GamePage::setSignal( inSignal );
     }
-}
 
-// YummyLife: This function is used to show/hide the edit account window, and populate fields when opening
-void ExistingAccountPage::setEditAccountWindow(bool open, int accountIndex) {
-    showEditAccountWindow = open;
 
-    hideLeftScreenItems(showEditAccountWindow);
+void ExistingAccountPage::showPlayPane( bool inPlay ) {
+    mPlayPane = inPlay;
+    // NEXT does not commit credentials. Do not show another account's
+    // history or sign a family tree link with its key while editing.
+    mShowLocalStats = inPlay && userEmail && userEmail[0] && accountKey &&
+                      fieldText( mEmailField ) == userEmail &&
+                      fieldText( mKeyField ) == accountKey &&
+                      YummyLife::AccountManager::loginSharedAccountIndex == -1;
+    mHideAccount = true;
+    mViewAccountButton.setLabelText( translate( "view" ) );
+    mViewAccountButton.setSize( 132, 56 );
+    updateMenu();
+    if( mEmailField.isVisible() ) {
+        bool emptyEmail = fieldText( mEmailField ).empty();
+        bool emptyKey = fieldText( mKeyField ).empty();
+        mEmailField.unfocus();
+        mKeyField.unfocus();
+        mEmailField.setContentsHidden( !emptyEmail );
+        mKeyField.setContentsHidden( !emptyKey );
+        if( emptyEmail ) mEmailField.focus();
+        else if( emptyKey ) mKeyField.focus();
+        updateFieldButtons();
+        }
+    }
 
-    shouldSharedAccountOptionsBeVisable = false;
-    shouldOwnerSharedAccountOptionsBeVisable = false;
 
-    mAcntCloseButton.setVisible(showEditAccountWindow); // Close button still visible in edit mode
-    mAcntCancelButton.setVisible(showEditAccountWindow);
-    mAcntPasteButton.setVisible(showEditAccountWindow);
-    mAcntConfirmButton.setVisible(showEditAccountWindow);
-    mAcntEmailField.setVisible(showEditAccountWindow);
-    mAcntKeyField.setVisible(showEditAccountWindow);
-    mAcntNotesField.setVisible(showEditAccountWindow);
+void ExistingAccountPage::updateFieldButtons() {
+    bool clipboard = isClipboardSupported();
+    mPasteButton.setVisible( clipboard && mKeyField.isFocused() );
+    mPasteEmailButton.setVisible( clipboard && mEmailField.isFocused() );
+    mAtSignButton.setVisible( mEmailField.isFocused() );
+    mAcntPasteButton.setVisible( clipboard && !inSaveAccountProcess &&
+        ( mAcntEmailField.isFocused() || mAcntKeyField.isFocused() ||
+          mAcntNotesField.isFocused() ) );
+    }
 
-    if(open) {
-        int idx = YummyLife::AccountManager::findAccountByIndex(accountIndex, nullptr);
-        if(idx == -1 || accountIndex == -1) { // New account
-            mAcntEmailField.setText("");
-            mAcntKeyField.setText("");
-            mAcntNotesField.setText("");
-        } else {
-            YummyLife::AccountManager::Account acc = YummyLife::AccountManager::accounts[idx];
-            mAcntEmailField.setText(acc.email.c_str());
-            mAcntKeyField.setText(acc.key.c_str());
-            mAcntNotesField.setText(acc.notes.c_str());
-            if(acc.type == acc.SHARED) {
-                mAcntKeyField.setText(acc.account_access_token.c_str());
-                shouldSharedAccountOptionsBeVisable = true;
-                mAcntEmailField.setVisible(false); // Email is not used for shared accounts
-                if(acc.isOwner) shouldOwnerSharedAccountOptionsBeVisable = true;
+
+void ExistingAccountPage::updateLifeButtons() {
+    bool show = mLoginButton.isVisible() && !tholCompat && mShowLocalStats;
+    bool genes = show && isFitnessScoreReady();
+    bool trees = show && mLineageAvailable;
+    mGenesButton.setVisible( genes );
+    mFamilyTreesButton.setVisible( trees );
+    mGenesButton.setPosition( trees ? -454 : -320, -120 );
+    mFamilyTreesButton.setPosition( genes ? -186 : -320, -120 );
+    }
+
+
+void ExistingAccountPage::updateMenu() {
+    bool dialog = showChangeAccountWindow || showEditAccountWindow;
+    bool account = !dialog && !mPlayPane;
+    bool play = !dialog && mPlayPane;
+    bool shared = YummyLife::AccountManager::loginSharedAccountIndex != -1;
+    bool share = !shared && HetuwMod::bEnableSharedAccountFeatures;
+
+    showField( mEmailField, account && !mSteamAccount && !shared );
+    showField( mKeyField, mEmailField.isVisible() );
+    mViewAccountButton.setVisible( account && mSteamAccount && !shared );
+    mClearAccountButton.setVisible( account && ( !mSteamAccount || shared ) );
+    mChangeAccountButton.setVisible( account );
+    mChangeAccountButton.setPosition( share ? -320 : -248, -120 );
+    mChangeAccountButton.setSize( share ? 232 : 376, 56 );
+    mShareAccountButton.setVisible( account && share );
+    mNextButton.setVisible( account );
+    mBackButton.setVisible( play );
+    mLoginButton.setVisible( play && mCanStart );
+    mFriendsButton.setVisible( play && mCanStart );
+    updateLifeButtons();
+
+    bool spawn = play && tholCompat;
+    mTholSpawnModeButton.setVisible( spawn );
+    showField( mTholFamilyField, spawn && mTholSpawnMode == 1 );
+    showField( mTholSeedField, spawn && mTholSpawnMode == 2 );
+
+    mAcntCloseButton.setVisible( dialog );
+    mAcntNewButton.setVisible( showChangeAccountWindow );
+    bool list = showChangeAccountWindow && hoveredAccountIndex >= 0;
+    mAcntNextButton.setVisible( list );
+    mAcntPrevButton.setVisible( list );
+    mAcntDeleteButton.setVisible( list && !confirmDeleteAccount );
+    mAcntDeleteConfirmButton.setVisible( list && confirmDeleteAccount );
+    mAcntSelectButton.setVisible( list );
+    mAcntEditButton.setVisible( list );
+
+    bool edit = showEditAccountWindow;
+    bool token = edit && editAccountIndex >= 0 &&
+        YummyLife::AccountManager::accounts[editAccountIndex].type ==
+        YummyLife::AccountManager::Account::SHARED;
+    showField( mAcntEmailField, edit && !token );
+    showField( mAcntKeyField, edit );
+    showField( mAcntNotesField, edit );
+    mAcntCancelButton.setVisible( edit );
+    mAcntConfirmButton.setVisible( edit && !inSaveAccountProcess );
+    mAccessTokenCopyButton.setVisible( token );
+    mDeleteSharedAccountButton.setVisible( token &&
+        YummyLife::AccountManager::accounts[editAccountIndex].isOwner );
+
+    layoutRightPane();
+    updateFieldButtons();
+    }
+
+
+void ExistingAccountPage::layoutRightPane() {
+    bool enabled = !showChangeAccountWindow && !showEditAccountWindow;
+    bool gallery = YummyLife::Gallery::getGallerySize() > 0;
+    mNextImageButton.setVisible( gallery );
+    mPrevImageButton.setVisible( gallery );
+    mAHAPSettingsButton.setVisible( isAHAP );
+    mTutorialButton.setVisible( true );
+    mDisableCustomServerButton.setVisible( mOfferDisableServer && !mRetryButton.isVisible() );
+    mDisableCustomServerButton.setActive( enabled );
+    mRetryButton.setActive( enabled );
+    mRedetectButton.setActive( enabled );
+
+    // Leave room for the gallery by pairing related actions on those menus.
+    // Anchor QUIT to the same baseline as PLAY on every platform.
+    struct Row { TextButton *left, *right; };
+    Row rows[8];
+    int count = 0;
+    rows[count++] = { &mSettingsButton, gallery ? &mYumConfigButton : nullptr };
+    if( !gallery ) rows[count++] = { &mYumConfigButton, nullptr };
+    rows[count++] = { &mTutorialButton, nullptr };
+    rows[count++] = { &mServicesButton,
+                      gallery && isAHAP ? &mAHAPSettingsButton : nullptr };
+    if( isAHAP && !gallery ) rows[count++] = { &mAHAPSettingsButton, nullptr };
+    if( mChangeGameButton ) rows[count++] = { mChangeGameButton, nullptr };
+    if( mUpdateYummyLifeButton.isVisible() ) {
+        rows[count++] = { &mUpdateYummyLifeButton, nullptr };
+        }
+    rows[count++] = { &mCancelButton, nullptr };
+
+    double spacing = ( gallery ? 256.0 : 400.0 ) / ( count - 1 );
+    // Leave a line of space for the hover tip wherever the row count allows.
+    double height = std::max( 44.0, std::min( 60.0, spacing - 36 ) );
+    for( int i=0; i<count; i++ ) {
+        double y = -272 + ( count - 1 - i ) * spacing;
+        Row row = rows[i];
+        row.left->setPosition( row.right ? 186 : 320, y );
+        double width = row.left == &mUpdateYummyLifeButton ? 380 : 320;
+        row.left->setSize( row.right ? 252 : width, height );
+        row.left->setActive( enabled );
+        if( row.right ) {
+            row.right->setPosition( 454, y );
+            row.right->setSize( 252, height );
+            row.right->setActive( enabled );
             }
         }
+    double y = mTutorialButton.getPosition().y;
+    mTutOneButton.setPosition( 104, y );
+    mTutTwoButton.setPosition( 536, y );
+    for( TextButton *button : { &mTutOneButton, &mTutTwoButton } ) {
+        button->setSize( 88, height );
+        button->setActive( enabled && mCanStart );
+        }
+    mTutorialButton.setActive( enabled && mCanStart );
     }
 
-    mAccessTokenCopyButton.setVisible(shouldSharedAccountOptionsBeVisable);
-    mDeleteSharedAccountButton.setVisible(shouldOwnerSharedAccountOptionsBeVisable);
-}
+
+void ExistingAccountPage::setChangeAccountWindow( bool open, int hover ) {
+    showChangeAccountWindow = open;
+    confirmDeleteAccount = false;
+    if( open ) {
+        showEditAccountWindow = false;
+        selectedAccountIndex = YummyLife::AccountManager::loginSharedAccountIndex;
+        if( selectedAccountIndex == -1 ) {
+            selectedAccountIndex = YummyLife::AccountManager::findMatchingLocalAccount(
+                fieldText( mEmailField ).c_str(), fieldText( mKeyField ).c_str() );
+            }
+        int count = YummyLife::AccountManager::accounts.size();
+        if( hover >= 0 ) hoveredAccountIndex = hover;
+        if( hoveredAccountIndex < 0 || hoveredAccountIndex >= count ) {
+            hoveredAccountIndex = count ? std::max( 0, selectedAccountIndex ) : -1;
+            }
+        updateMenu();
+        }
+    else {
+        showPlayPane( mPlayPane );
+        }
+    }
+
+
+void ExistingAccountPage::setEditAccountWindow( bool open, int accountIndex ) {
+    showEditAccountWindow = open;
+    if( open ) {
+        showChangeAccountWindow = false;
+        YummyLife::AccountManager::Account acc;
+        editAccountIndex = YummyLife::AccountManager::findAccountByIndex(
+            accountIndex, &acc );
+        bool shared = editAccountIndex != -1 && acc.type == acc.SHARED;
+        mAcntEmailField.setText( acc.email.c_str() );
+        mAcntKeyField.setText( shared ? acc.account_access_token.c_str()
+                                      : acc.key.c_str() );
+        mAcntNotesField.setText( acc.notes.c_str() );
+        updateMenu();
+        if( shared ) mAcntKeyField.focus();
+        else mAcntEmailField.focus();
+        updateFieldButtons();
+        }
+    else {
+        inSaveAccountProcess = false;
+        updateMenu();
+        }
+    }
+
 
 void ExistingAccountPage::onAccountDeleteConfirmed() {
     printf("Deleting account at index %d\n", hoveredAccountIndex);
@@ -773,6 +839,11 @@ void ExistingAccountPage::onAccountDeleteConfirmed() {
         displayTipMessage("Failed to delete account.", "red", 4000);
         return;
     }
+    int &shared = YummyLife::AccountManager::loginSharedAccountIndex;
+    if( shared == hoveredAccountIndex ) {
+        updateLoginInfo( "", "" );
+        }
+    else if( shared > hoveredAccountIndex ) shared--;
     // Adjust hovered index
     if(hoveredAccountIndex >= (int)YummyLife::AccountManager::accounts.size()) {
         hoveredAccountIndex = (int)YummyLife::AccountManager::accounts.size() - 1;
@@ -794,54 +865,21 @@ void ExistingAccountPage::onAccountDeleteStarted() {
 
 
 void ExistingAccountPage::step() {
-    mPasteButton.setVisible( isClipboardSupported() &&
-                             mKeyField.isFocused() );
-    mPasteEmailButton.setVisible( isClipboardSupported() &&
-                                  mEmailField.isFocused() );
-    mAtSignButton.setVisible( mEmailField.isFocused() );
+    updateFieldButtons();
+    updateLifeButtons();
 
-    // YummyLife: 2HOL spawn target, shown once the login buttons are up
-    char showThol = tholCompat && mLoginButton.isVisible();
-    char showTholFamily = showThol && mTholSpawnMode == 1;
-    char showTholSeed = showThol && mTholSpawnMode == 2;
-    if( ! showTholFamily ) mTholFamilyField.unfocus();
-    if( ! showTholSeed ) mTholSeedField.unfocus();
-    mTholSpawnModeButton.setVisible( showThol );
-    mTholFamilyField.setVisible( showTholFamily );
-    mTholSeedField.setVisible( showTholSeed );
-
-    // YummyLife: leaderboard, LIFE DATA and FAMILY TREES are OHOL only
-    if( tholCompat ) {
-        mGenesButton.setVisible( false );
-        mFamilyTreesButton.setVisible( false );
-    }
-
-    shouldAcntPasteButtonBeVisable = isClipboardSupported() && !inSaveAccountProcess && showEditAccountWindow && 
-                                  (mAcntEmailField.isFocused() || mAcntKeyField.isFocused() || mAcntNotesField.isFocused());
-    mAcntPasteButton.setVisible( shouldAcntPasteButtonBeVisable );
-    
-        // Handle save account process
     if( inSaveAccountProcess ) {
-        bool timedOut = (accountSaveStartTime + SAVE_ACCOUNT_TIMEOUT_SECONDS < game_getCurrentTime());
-        bool gotName = (getLeaderboardName() != NULL);
-
-        // Timed out or leaderboard name ready
-        if(timedOut || getLeaderboardName() != NULL) {
-            inSaveAccountProcess = false;
-            
-            // We got leaderboard name or timed out, ready to save changes and exit editor
-            YummyLife::AccountManager::Account &selectedAccountForEdit = YummyLife::AccountManager::accounts[selectedAccountIndexForEdit];
-            selectedAccountForEdit.leaderboardName = "";
-            if(gotName) selectedAccountForEdit.leaderboardName = getLeaderboardName();
-
+        const char *name = getLeaderboardName();
+        bool timedOut = game_getCurrentTime() - accountSaveStartTime >= SAVE_ACCOUNT_TIMEOUT_SECONDS;
+        if( timedOut || name ) {
+            auto &account = YummyLife::AccountManager::accounts[editAccountIndex];
+            account.leaderboardName = name ? name : "";
             YummyLife::AccountManager::saveAccounts();
-            if(timedOut) printf("No leaderboard name saved.\n");
-            else printf("LeaderboardName %s received.\n", getLeaderboardName());
-            setEditAccountWindow(false, -1);
-            setChangeAccountWindow(true, selectedAccountIndexForEdit); // Hover edited account
+            setEditAccountWindow( false );
+            setChangeAccountWindow( true, editAccountIndex );
+            }
         }
     }
-}
 
 
 
@@ -852,7 +890,13 @@ void ExistingAccountPage::actionPerformed( GUIComponent *inTarget ) {
         return;
         }
 #endif
-    if( inTarget == &mLoginButton ) {
+    if( inTarget == &mNextButton ) {
+        showPlayPane( true );
+        }
+    else if( inTarget == &mBackButton ) {
+        showPlayPane( false );
+        }
+    else if( inTarget == &mLoginButton ) {
         forceCompleteTutorial();
         processLogin( true, "done" );
         }
@@ -873,7 +917,7 @@ void ExistingAccountPage::actionPerformed( GUIComponent *inTarget ) {
         int mode = ( mTholSpawnMode + 1 ) % 3;
         SettingsManager::setSetting( "tholSpawnMode", mode );
         updateTholSpawnMode();
-        
+        updateMenu();
         if( mode == 1 ) mTholFamilyField.focus();
         else if( mode == 2 ) mTholSeedField.focus();
         }
@@ -889,24 +933,8 @@ void ExistingAccountPage::actionPerformed( GUIComponent *inTarget ) {
         SettingsManager::setSetting( "loginSuccess", 0 );
         SettingsManager::setSetting( "twinCode", "" );
 
-        mEmailField.setText( "" );
-        mKeyField.setText( "" );
-        
-        if( userEmail != NULL ) {
-            delete [] userEmail;
-            }
-        userEmail = mEmailField.getText();
-        
-        if( accountKey != NULL ) {
-            delete [] accountKey;
-            }
-        accountKey = mKeyField.getText();
-        
-        mEmailField.setContentsHidden( false );
-        mEmailField.setIgnoreEvents( false );
-        mKeyField.setContentsHidden( false );
-        mKeyField.setIgnoreEvents( false );
-        YummyLife::AccountManager::loginSharedAccountIndex = -1;
+        updateLoginInfo( "", "" );
+        showPlayPane( false );
         }
     else if( inTarget == &mFriendsButton ) {
         processLogin( true, "friends" );
@@ -958,6 +986,7 @@ void ExistingAccountPage::actionPerformed( GUIComponent *inTarget ) {
         else {
             mViewAccountButton.setLabelText( translate( "view" ) );
             }
+        mViewAccountButton.setSize( 132, 56 );
         mHideAccount = ! mHideAccount;
         }
     else if( inTarget == &mCancelButton ) {
@@ -1008,6 +1037,8 @@ void ExistingAccountPage::actionPerformed( GUIComponent *inTarget ) {
         mRedetectButton.setVisible( false );
         
         setStatus( NULL, false );
+        mCanStart = false;
+        updateMenu();
         }
     else if( inTarget == &mRedetectButton ) {
         SettingsManager::setSetting( "targetFrameRate", -1 );
@@ -1026,7 +1057,7 @@ void ExistingAccountPage::actionPerformed( GUIComponent *inTarget ) {
         }
     else if( inTarget == &mDisableCustomServerButton ) {
         SettingsManager::setSetting( "useCustomServer", 0 );
-        mDisableCustomServerButton.setVisible( false );
+        showDisableCustomServerButton( false );
         processLogin( true, "done" );
         }
     else if( inTarget == &mNextImageButton) {
@@ -1040,18 +1071,12 @@ void ExistingAccountPage::actionPerformed( GUIComponent *inTarget ) {
         setSignal( "yumUpdate" );
         }
     else if( inTarget == &mChangeAccountButton ) {
-        setEditAccountWindow( false );
-        setChangeAccountWindow( !showChangeAccountWindow );
-        inSaveAccountProcess = false;
+        setChangeAccountWindow( true );
         }
     else if( inTarget == &mShareAccountButton ) {
 
-        // Close any open windows first
-        setEditAccountWindow( false );
-        setChangeAccountWindow( false );
-
-        std::string email = mEmailField.getText();
-        std::string key = mKeyField.getText();
+        std::string email = fieldText( mEmailField );
+        std::string key = fieldText( mKeyField );
         if(email.empty() || key.empty()) {
             printf("Cannot share an account untill an email and key is loaded");
             displayTipMessage("Load an account before sharing.", "red", 4000);
@@ -1101,7 +1126,7 @@ void ExistingAccountPage::actionPerformed( GUIComponent *inTarget ) {
         delete [] clipboardText;
         }
     else if(inTarget == &mAccessTokenCopyButton) {
-        std::string tokenToCopy = mAcntKeyField.getText();
+        std::string tokenToCopy = fieldText( mAcntKeyField );
         setClipboardText("");
         if(!tokenToCopy.empty()) {
             setClipboardText(tokenToCopy.c_str());
@@ -1136,12 +1161,10 @@ void ExistingAccountPage::actionPerformed( GUIComponent *inTarget ) {
         }
     else if(inTarget == &mAcntEditButton) {
         if(hoveredAccountIndex != -1) {
-            setChangeAccountWindow(false);
             setEditAccountWindow(true, hoveredAccountIndex);
             }
         }
     else if(inTarget == &mAcntNewButton) {
-        setChangeAccountWindow(false);
         hoveredAccountIndex = -1; // Not hovering any existing account, new account
         setEditAccountWindow(true, hoveredAccountIndex);
     }
@@ -1169,28 +1192,25 @@ void ExistingAccountPage::actionPerformed( GUIComponent *inTarget ) {
         }
     }
     else if( inTarget == &mAcntConfirmButton ) {
+        const std::string email = fieldText( mAcntEmailField );
+        const std::string key = fieldText( mAcntKeyField );
+        const std::string notes = fieldText( mAcntNotesField );
         // New account
         if(hoveredAccountIndex == -1) {
 
             // Check if we are creating a local or shared account based on key/token field
-            bool isLocal = (strlen(mAcntKeyField.getText()) != 36);
+            bool isLocal = key.size() != 36;
 
-            if(isLocal && (strlen(mAcntEmailField.getText()) == 0 || strlen(mAcntKeyField.getText()) == 0)) {
+            if(isLocal && (email.empty() || key.empty())) {
                 printf("Local accounts must have both email and key provided.\n");
                 displayTipMessage("Email and key are both required.", "red", 4000);
                 return;
             }
-            if(!isLocal && strlen(mAcntKeyField.getText()) == 0) {
-                printf("Shared accounts must have an access token provided.\n");
-                displayTipMessage("An access token is required.", "red", 4000);
-                return;
-            }
-
             if(isLocal) {
                 int newIndex = YummyLife::AccountManager::addAccountLocal(
-                    mAcntEmailField.getText(),
-                    mAcntKeyField.getText(),
-                    mAcntNotesField.getText()
+                    email.c_str(),
+                    key.c_str(),
+                    notes.c_str()
                 );
                 if(newIndex == -1) {
                     printf("Failed to add new local account.\n");
@@ -1203,7 +1223,7 @@ void ExistingAccountPage::actionPerformed( GUIComponent *inTarget ) {
                 mAcntConfirmButton.setVisible(false);
                 accountSaveStartTime = game_getCurrentTime();
                 inSaveAccountProcess = true;
-                selectedAccountIndexForEdit = newIndex;
+                editAccountIndex = newIndex;
                 selectAccountAtIndex(newIndex);
                 // Account is saved after we get the leaderboard name or timeout in step()
             } else { // Shared account
@@ -1213,8 +1233,9 @@ void ExistingAccountPage::actionPerformed( GUIComponent *inTarget ) {
                 int account_usesleft;
                 double expires_at;
                 printf("Fetching shared account details from OHOLCurse\n");
-                const char* token = YummyLife::AccountManager::standerdizeToken(mAcntKeyField.getText());
+                const char* token = YummyLife::AccountManager::standerdizeToken(key.c_str());
                 bool fetchResult = YummyLife::AccountManager::fetchSharedAccountInfo(token, account_email, account_leaderboard_name, account_usesleft, expires_at);
+                free( const_cast<char *>( token ) );
                 if(!fetchResult) {
                     printf("Failed to fetch shared account info. Please check the access token and your network connection.\n");
                     displayTipMessage("Invalid token or no connection.", "red", 5000);
@@ -1224,8 +1245,8 @@ void ExistingAccountPage::actionPerformed( GUIComponent *inTarget ) {
 
                 // Accounts added this way CANNOT have owner tokens added
                 int newIndex = YummyLife::AccountManager::addAccountShared(
-                    mAcntKeyField.getText(),
-                    mAcntNotesField.getText(),
+                    key.c_str(),
+                    notes.c_str(),
                     account_leaderboard_name.c_str()
                 );
 
@@ -1247,9 +1268,9 @@ void ExistingAccountPage::actionPerformed( GUIComponent *inTarget ) {
         } else { // Save changes to existing account
             YummyLife::AccountManager::Account &acc = YummyLife::AccountManager::accounts[hoveredAccountIndex];
             if(acc.type == acc.LOCAL) {
-                acc.email = mAcntEmailField.getText();
-                acc.key = mAcntKeyField.getText();
-                acc.notes = mAcntNotesField.getText();
+                acc.email = email;
+                acc.key = key;
+                acc.notes = notes;
 
                 mAcntConfirmButton.setVisible(false);
 
@@ -1257,10 +1278,10 @@ void ExistingAccountPage::actionPerformed( GUIComponent *inTarget ) {
                 selectAccountAtIndex(hoveredAccountIndex);
                 accountSaveStartTime = game_getCurrentTime();
                 inSaveAccountProcess = true;
-                selectedAccountIndexForEdit = hoveredAccountIndex;
+                editAccountIndex = hoveredAccountIndex;
                 // Account is saved after we get the leaderboard name or timeout in step()
             } else if(acc.type == acc.SHARED) {
-                if(strlen(mAcntKeyField.getText()) == 0) {
+                if(key.empty()) {
                     printf("Shared accounts must have an access token.\n");
                     displayTipMessage("An access token is required.", "red", 4000);
                     return;
@@ -1271,8 +1292,9 @@ void ExistingAccountPage::actionPerformed( GUIComponent *inTarget ) {
                 int account_usesleft;
                 double expires_at;
                 printf("Fetching shared account details from OHOLCurse\n");
-                const char* token = YummyLife::AccountManager::standerdizeToken(mAcntKeyField.getText());
+                const char* token = YummyLife::AccountManager::standerdizeToken(key.c_str());
                 bool fetchResult = YummyLife::AccountManager::fetchSharedAccountInfo(token, account_email, account_leaderboard_name, account_usesleft, expires_at);
+                free( const_cast<char *>( token ) );
                 if(!fetchResult) {
                     printf("Failed to fetch shared account info. Please check the access token and your network connection.\n");
                     displayTipMessage("Invalid token or no connection.", "red", 5000);
@@ -1280,8 +1302,8 @@ void ExistingAccountPage::actionPerformed( GUIComponent *inTarget ) {
                 }
                 printf("Fetched shared account info: email=%s, leaderboardName=%s, usesLeft=%d, expiresAt=%.0f\n", account_email.c_str(), account_leaderboard_name.c_str(), account_usesleft, expires_at);
 
-                acc.account_access_token = mAcntKeyField.getText();
-                acc.notes = mAcntNotesField.getText();
+                acc.account_access_token = key;
+                acc.notes = notes;
 
                 selectAccountAtIndex(hoveredAccountIndex);
                 setEditAccountWindow(false, hoveredAccountIndex);
@@ -1330,6 +1352,7 @@ std::string getTholSpawnSuffix() {
 // sets the mode button's label and tip for the saved mode
 void ExistingAccountPage::updateTholSpawnMode() {
     int mode = SettingsManager::getIntSetting( "tholSpawnMode", 0 );
+    if( mode < 0 || mode > 2 ) mode = 0;
 
     const char *label = "RANDOM";
     const char *tip = "SPAWN ANYWHERE - CLICK TO TARGET A FAMILY OR SEED";
@@ -1343,6 +1366,7 @@ void ExistingAccountPage::updateTholSpawnMode() {
     }
     mTholSpawnModeButton.setLabelText( label );
     mTholSpawnModeButton.setMouseOverTip( tip );
+    mTholSpawnModeButton.setSize( 160, 48 );
 
     mTholSpawnMode = mode;
 }
@@ -1360,65 +1384,53 @@ void ExistingAccountPage::saveTholSpawnFields() {
 }
 
 
-void ExistingAccountPage::switchFields() {
-    if( mFields[0]->isFocused() ) {
-        mFields[1]->focus();
+void ExistingAccountPage::switchFields( bool inReverse ) {
+    TextField *fields[] = { &mEmailField, &mKeyField, &mTholFamilyField,
+                            &mTholSeedField, &mAcntEmailField, &mAcntKeyField,
+                            &mAcntNotesField };
+    const int count = sizeof fields / sizeof fields[0];
+    int current = inReverse ? 0 : count - 1;
+    for( int i=0; i<count; ++i ) {
+        if( fields[i]->isFocused() ) current = i;
         }
-    else if( mFields[1]->isFocused() ) {
-        mFields[0]->focus();
+    for( int i=0; i<count; ++i ) {
+        current = ( current + ( inReverse ? count - 1 : 1 ) ) % count;
+        if( fields[current]->isVisible() && fields[current]->isActive() ) {
+            fields[current]->focus();
+            updateFieldButtons();
+            break;
+            }
         }
     }
 
-    
 
 void ExistingAccountPage::keyDown( unsigned char inASCII ) {
+    if( isAnySignalSet() ) return;
     if( inASCII == 9 ) {
-        // tab
-        switchFields();
+        switchFields( isShiftKeyDown() );
         return;
         }
+    if( inASCII != 10 && inASCII != 13 ) return;
+    if( showChangeAccountWindow || showEditAccountWindow ) return;
 
-    if( inASCII == 10 || inASCII == 13 ) {
-        // enter key
-        
-        if( mKeyField.isFocused() ||
-            mTholFamilyField.isFocused() ||
-            mTholSeedField.isFocused() ) {
-
-            processLogin( true, "done" );
-            
-            return;
-            }
-        else if( mEmailField.isFocused() ) {
-            switchFields();
-            }
+    if( mEmailField.isFocused() ) {
+        switchFields();
+        }
+    else if( mNextButton.isVisible() ) {
+        actionPerformed( &mNextButton );
+        }
+    else if( mLoginButton.isVisible() ) {
+        actionPerformed( &mLoginButton );
         }
     }
-
 
 
 void ExistingAccountPage::specialKeyDown( int inKeyCode ) {
-    if( inKeyCode == MG_KEY_DOWN ||
-        inKeyCode == MG_KEY_UP ) {
-        
-        switchFields();
-        return;
+    if( inKeyCode == MG_KEY_DOWN || inKeyCode == MG_KEY_UP ) {
+        switchFields( inKeyCode == MG_KEY_UP );
         }
     }
 
-
-void ExistingAccountPage::updateCenterInfoStates() {
-    // Normal
-    mGenesButton.setVisible( true );
-    mFamilyTreesButton.setVisible( true );
-
-    // Shared
-    if(YummyLife::AccountManager::loginSharedAccountIndex > -1) {
-        mGenesButton.setVisible( false );
-        mFamilyTreesButton.setVisible( false );
-    }
-
-}
 
 void ExistingAccountPage::deleteOwnedSharedAccount() {
     // Delete shared account from server, then delete locally
@@ -1450,10 +1462,23 @@ void ExistingAccountPage::deleteOwnedSharedAccount() {
     onAccountDeleteConfirmed();
 }
 
+// A shared account can supply a name even when the fitness server is off.
+// Drop both the old display data and any outstanding requests for it.
+static void resetAccountStats() {
+    freeLifeTokens();
+    initLifeTokens();
+    freeFitnessScore();
+    initFitnessScore();
+    }
+
+
 // YummyLife: Store email and key, and optionally save to settings
 void ExistingAccountPage::updateLoginInfo( const char *inEmail, const char *inKey, bool saveToSettings ) {
+    resetAccountStats();
     mEmailField.setText( inEmail );
     mKeyField.setText( inKey );
+    YummyLife::AccountManager::loginSharedAccountIndex = -1;
+    mPlayPane = inEmail[0] && inKey[0];
 
     if( userEmail != NULL ) delete [] userEmail;
     userEmail = stringDuplicate( inEmail );
@@ -1468,52 +1493,42 @@ void ExistingAccountPage::updateLoginInfo( const char *inEmail, const char *inKe
 }
 
 void ExistingAccountPage::selectAccountAtIndex(int index) {
-    YummyLife::AccountManager::loginSharedAccountIndex = -1; // Reset shared account index on any account selection
     if(index < 0 || index >= (int)YummyLife::AccountManager::accounts.size()) return;
     YummyLife::AccountManager::Account acc = YummyLife::AccountManager::accounts[index];
     if(acc.type == acc.LOCAL && acc.email != "" && acc.key != "") {
         updateLoginInfo( acc.email.c_str(), acc.key.c_str(), true );
-        mEmailField.setContentsHidden(true);
-        mKeyField.setContentsHidden(true);
         printf("Switched to local account: %s\n", acc.leaderboardName.c_str());
 
         // Update leaderboard info
-        freeFitnessScore();
-        initFitnessScore();
         triggerLifeTokenUpdate();
         triggerFitnessScoreUpdate();
     }
     if(acc.type == acc.SHARED && acc.account_access_token != "") {
         updateLoginInfo( "", "", false ); // Shared accounts don't have email/key, so clear those fields and DON'T save to settings
-        freeFitnessScore(); // Clear fitness score since leaderboard name will be incorrect
         forceSetLeaderboardName( acc.leaderboardName.c_str() ); // Set leaderboard name directly
 
-        YummyLife::AccountManager::loginSharedAccountIndex = index; // Set the shared account index on successful fetch
+        YummyLife::AccountManager::loginSharedAccountIndex = index;
+        mPlayPane = true;
         printf("Switched to shared account\n");
     }
     selectedAccountIndex = index;
     hoveredAccountIndex = index;
-    updateCenterInfoStates();
-
-    mEmailField.setIgnoreEvents( true );
-    mEmailField.setContentsHidden( true );
-    mEmailField.unfocus();
-    mKeyField.setIgnoreEvents( true );
-    mKeyField.setContentsHidden( true );
-    mKeyField.unfocus();
 }
 
 
 void ExistingAccountPage::processLogin( char inStore, const char *inSignal ) {
-    if( userEmail != NULL ) {
-        delete [] userEmail;
+    char *email = mEmailField.getText();
+    char *key = mKeyField.getText();
+    if( YummyLife::AccountManager::loginSharedAccountIndex == -1 &&
+        ( !userEmail || !accountKey || strcmp( email, userEmail ) != 0 ||
+          strcmp( key, accountKey ) != 0 ) ) {
+        resetAccountStats();
         }
-    userEmail = mEmailField.getText();
-        
-    if( accountKey != NULL ) {
-        delete [] accountKey;
-        }
-    accountKey = mKeyField.getText();
+
+    delete [] userEmail;
+    userEmail = email;
+    delete [] accountKey;
+    accountKey = key;
 
     saveTholSpawnFields();
 
@@ -1536,330 +1551,203 @@ void ExistingAccountPage::processLogin( char inStore, const char *inSignal ) {
 
 
 
-void ExistingAccountPage::draw( doublePair inViewCenter, 
-                                double inViewSize ) {
-    
-    
-    if( !mFPSMeasureDone && ! gameLoadingFinished() ) {
-        // frames are slow while the banks load behind this page, so measure
-        // once loading is done.  Let the player log in meanwhile.
+void ExistingAccountPage::measureFPS() {
+    if( mFPSMeasureDone ) return;
+    if( !gameLoadingFinished() ) {
+        // Don't measure frames while the banks are loading.
         mPageActiveStartTime = game_getCurrentTime();
         mFramesCounted = 0;
-        
-        mLoginButton.setVisible( true );
-        mTutorialButton.setVisible( true );
-        mFriendsButton.setVisible( true );
+        return;
         }
-    else if( !mFPSMeasureDone ) {
-        double timePassed = game_getCurrentTime() - mPageActiveStartTime;
-        double settleTime = 0.1;
 
-        if ( timePassed > settleTime ) {
-            mFramesCounted ++;
-            }
-        
-        if( timePassed > 1 + settleTime ) {
-            double fps = mFramesCounted / ( timePassed - settleTime );
-            int targetFPS = 
-                SettingsManager::getIntSetting( "targetFrameRate", -1 );
-            char fpsFailed = true;
-            
-            if( targetFPS != -1 ) {
-                
-                double diff = fabs( fps - targetFPS );
-                
-                if( diff / targetFPS > 0.1 ) {
-                    // more than 10% off
+    const double settleTime = 0.1;
+    double elapsed = game_getCurrentTime() - mPageActiveStartTime - settleTime;
+    if( elapsed > 0 ) ++mFramesCounted;
+    if( elapsed <= 1 ) return;
 
-                    fpsFailed = true;
-                    }
-                else {
-                    // close enough
-                    fpsFailed = false;
-                    }
-                }
-
-            if( !fpsFailed ) {
-                mLoginButton.setVisible( true );
-                mTutorialButton.setVisible( true );
-                mFriendsButton.setVisible( true ); // YummyLife: Always show friends button
-                
-                int pastSuccess = 
-                    SettingsManager::getIntSetting( "loginSuccess", 0 );
-                if( pastSuccess ) {
-                    mFriendsButton.setVisible( true );
-                    }
-                
-                triggerLifeTokenUpdate();
-                triggerFitnessScoreUpdate();
-                }
-            else {
-                // show error message
-                
-                char *message = autoSprintf( translate( "fpsErrorLogin" ),
-                                                        fps, targetFPS );
-                setStatusDirect( message, true );
-                delete [] message;
-
-                setStatusPosition( true );
-                mRetryButton.setVisible( true );
-                mRedetectButton.setVisible( true );
-                }
-            
-
-            mFPSMeasureDone = true;
-            }
+    double fps = mFramesCounted / elapsed;
+    int target = SettingsManager::getIntSetting( "targetFrameRate", -1 );
+    mFPSMeasureDone = true;
+    mCanStart = target > 0 && fabs( fps - target ) <= target * 0.1;
+    if( mCanStart ) {
+        triggerLifeTokenUpdate();
+        triggerFitnessScoreUpdate();
         }
-    
+    else {
+        char *message = autoSprintf( translate( "fpsErrorLogin" ), fps, target );
+        setStatusDirect( message, true );
+        delete [] message;
+        mRetryButton.setVisible( true );
+        mRedetectButton.setVisible( true );
+        }
+    updateMenu();
+    }
+
+
+// Account names, notes and Steam credentials can be much longer than a pane.
+static void drawMenuText( const char *text, doublePair pos, double width,
+                          TextAlignment alignment = alignCenter ) {
+    double scale = mainFont->hetuwGetScaleFactor();
+    double measured = mainFont->measureString( text );
+    if( measured > width ) mainFont->hetuwSetScaleFactor( scale * width / measured );
+    mainFont->drawString( text, pos, alignment );
+    mainFont->hetuwSetScaleFactor( scale );
+    }
+
+
+static void drawStep( const char *label, double x, bool selected ) {
+    if( selected ) setDrawColor( 1, 0.75, 0.2, 1 );
+    else setDrawColor( 0.6, 0.6, 0.6, 1 );
+    drawMenuText( label, { x, 212 }, 252 );
+    drawRect( x - 126, 184, x + 126, selected ? 188 : 186 );
+    }
+
+
+void ExistingAccountPage::drawUnderComponents( doublePair inViewCenter,
+                                               double inViewSize ) {
+    measureFPS();
+
+    if( !isStatusShowing() && !mTimedTipMessage && !mTip && !mLastTipFade ) {
+        setDrawColor( 1, 0.92, 0.75, 1 );
+        drawMenuText( getWindowTitle(), { 0, 300 }, 1152 );
+        }
+
+    setDrawColor( 0.32, 0.30, 0.26, 1 );
+    drawRect( -1, -302, 1, 230 );
+
+    if( !mRetryButton.isVisible() && !mDisableCustomServerButton.isVisible() ) {
+        setDrawColor( 1, 0.75, 0.2, 1 );
+        drawMenuText( translate( "menu" ), { 320, 212 }, 320 );
+        drawRect( 60, 184, 580, 186 );
+        }
+    if( mNextImageButton.isVisible() ) {
+        setDrawColor( 1, 1, 1, 1 );
+        YummyLife::Gallery::drawGallery( { 320, 104 } );
+        }
+
+    // Keep requests advancing while the account list or editor covers the
+    // left pane. Saving a local account waits for the leaderboard name.
+    bool play = mLoginButton.isVisible();
+    bool shared = YummyLife::AccountManager::loginSharedAccountIndex != -1;
+    if( !play || !mShowLocalStats || tholCompat ) stepActiveRequest();
+    if( !play || !mShowLocalStats ) getNumLifeTokens();
+
+    if( showEditAccountWindow || showChangeAccountWindow ) {
+        drawAccountWindow();
+        return;
+        }
+
+    drawStep( translateWithDefault( "accountStep", "1  ACCOUNT" ), -454, !mPlayPane );
+    drawStep( translateWithDefault( "playStep", "2  PLAY" ), -186, mPlayPane );
 
     setDrawColor( 1, 1, 1, 1 );
-    
-    doublePair pos = {-400, 0};
+    if( !mPlayPane ) {
+        if( shared ) {
+            drawMenuText( translateWithDefault( "sharedAccount", "SHARED ACCOUNT" ),
+                          { -320, 92 }, 520 );
+            const char *name = getLeaderboardName();
+            if( name ) drawMenuText( name, { -320, -12 }, 520 );
+            }
+        else if( mSteamAccount ) {
+            std::string email = fieldText( mEmailField );
+            std::string key = fieldText( mKeyField );
+            size_t suffix = email.find( "@steamgames.com" );
+            bool steamID = suffix != std::string::npos;
+            if( steamID ) email.resize( suffix );
+            if( mHideAccount ) {
+                email.assign( std::min<size_t>( 13, email.size() ), steamID ? 'X' : 'x' );
+                for( char &c : key ) if( c != '-' ) c = 'X';
+                }
+            drawMenuText( translate( steamID ? "steamID" : "email" ), { -320, 136 }, 520 );
+            drawMenuText( email.c_str(), { -320, 92 }, 520 );
+            drawMenuText( translate( "accountKey" ), { -320, 32 }, 520 );
+            drawMenuText( key.c_str(), { -320, -12 }, 520 );
+            }
+        return;
+        }
 
-    if(YummyLife::Gallery::getGallerySize() > 0 && !showChangeAccountWindow && !showEditAccountWindow) {
-        YummyLife::Gallery::drawGallery(pos);
+    if( mFriendsButton.isVisible() ) {
+        drawMenuText( translateWithDefault( "playWithFriends", "PLAY WITH FRIENDS?" ),
+                      { -320, 140 }, 520 );
+        }
+    if( tholCompat ) {
+        drawMenuText( translateWithDefault( "whereToSpawn", "WHERE TO SPAWN?" ),
+                      { -320, 0 }, 520 );
+        if( mTholSpawnMode == 0 ) {
+            drawMenuText( translateWithDefault( "randomSpawn", "ANY FAMILY" ),
+                          { -232, -60 }, 344 );
+            }
+        const char *hint = translateWithDefault( "changeSpawn", "CLICK RANDOM TO CHANGE" );
+        if( mTholSpawnMode == 1 ) {
+            hint = translateWithDefault( "familySpawn", "ENTER A FAMILY NAME" );
+            }
+        else if( mTholSpawnMode == 2 ) {
+            hint = translateWithDefault( "seedSpawn", "ENTER A CASE-SENSITIVE SPAWN CODE" );
+            }
+        setDrawColor( 0.8, 0.8, 0.8, 1 );
+        smallFont->drawString( hint, { -320, -148 }, alignCenter );
+        }
+    else if( play && ( shared || mShowLocalStats ) ) {
+        const char *name = getLeaderboardName();
+        if( name ) drawMenuText( name, { -320, 8 }, 520 );
+        if( !shared ) drawFitnessScore( { -320, -30 } );
+        }
+    if( play && mShowLocalStats ) drawTokenMessage( { -300, -182 } );
     }
 
-    pos.x = -9;
-    pos.y = -225;
-    
-    if (!mYumRebirth.isEnabled()) {
-        //drawSprite( instructionsSprite, pos ); // YummyLife: Disable for testing
+
+void ExistingAccountPage::drawAccountWindow() {
+    // Draw the background before the components so each control draws once.
+    setDrawColor( 0.13, 0.13, 0.17, 1 );
+    drawRect( -604, -304, -36, 236 );
+    setDrawColor( 1, 1, 1, 1 );
+    if( showEditAccountWindow ) {
+        if( inSaveAccountProcess ) {
+            drawMenuText( translateWithDefault( "yummyLifeSavingAccountMessage",
+                                                 "Leaderboard Name..." ),
+                          { -320, -128 }, 520 );
+            char *seconds = autoSprintf( "Timeout: %.1f/%.0fs",
+                game_getCurrentTime() - accountSaveStartTime, SAVE_ACCOUNT_TIMEOUT_SECONDS );
+            drawMenuText( seconds, { -320, -168 }, 520 );
+            delete [] seconds;
+            }
+        return;
+        }
+
+    const int total = YummyLife::AccountManager::accounts.size();
+    if( total == 0 ) {
+        drawMenuText( translateWithDefault( "emptyAccountList", "NO SAVED ACCOUNTS" ),
+                      { -320, -16 }, 520 );
+        return;
+        }
+    const int visible = std::min( 6, total );
+    int start = std::max( 0, std::min( total - visible, hoveredAccountIndex - visible / 2 ) );
+    for( int i=0; i<visible; ++i ) {
+        int index = start + i;
+        const auto &account = YummyLife::AccountManager::accounts[index];
+        double y = 112 - i * 72;
+
+        if( index == hoveredAccountIndex ) {
+            setDrawColor( 1, 0.75, 0.2, 0.25 );
+            drawRect( -592, y - 46, -48, y + 20 );
+            }
+        setDrawColor( 1, 1, 1, 1 );
+        if( index == hoveredAccountIndex ) setDrawColor( 1, 0.8, 0.3, 1 );
+        if( index == selectedAccountIndex ) {
+            setDrawColor( 0.5, 1, 0.5, 1 );
+            mainFont->drawString( "*", { -80, y }, alignCenter );
+            }
+        drawMenuText( account.leaderboardName.empty() ? "N/A" : account.leaderboardName.c_str(),
+                      { -580, y }, 400, alignLeft );
+        drawMenuText( account.notes.empty() ? "-----" : account.notes.c_str(),
+                      { -580, y - 30 }, 400, alignLeft );
+        if( account.type == account.SHARED ) {
+            if( account.isOwner ) setDrawColor( 1, 0.8, 0, 1 );
+            else setDrawColor( 0, 0.8, 1, 1 );
+            mainFont->drawString( account.isOwner ? "[O]" : "[S]", { -128, y }, alignCenter );
+            }
+        }
+    setDrawColor( 1, 1, 1, 1 );
+    if( start > 0 ) mainFont->drawString( "^", { -64, 132 }, alignCenter );
+    if( start + visible < total ) mainFont->drawString( "v", { -64, -276 }, alignCenter );
     }
-
-    if( ! mEmailField.isVisible() ) {
-        char *email = mEmailField.getText();
-        
-        const char *transString = "email";
-        
-        char *steamSuffixPointer = strstr( email, "@steamgames.com" );
-        
-        char coverChar = 'x';
-
-        if( steamSuffixPointer != NULL ) {
-            // terminate it
-            steamSuffixPointer[0] ='\0';
-            transString = "steamID";
-            coverChar = 'X';
-            }
-
-        if( mHideAccount ) {
-            int len = strlen( email );
-            for( int i=0; i<len; i++ ) {
-                email[i] = coverChar;
-                }
-            if( len > 13 ) {
-                // truncate.  Don't overlap with GENETIC FITNESS
-                email[ 13 ] = '\0';
-                }
-            }
-        
-
-        char *s = autoSprintf( "%s %s", translate( transString ), email );
-        
-        pos = mEmailField.getPosition();
-
-        pos.x -= 80;
-        setDrawColor( 1, 1, 1, 1.0 );
-        mainFont->drawString( s, pos, alignCenter );
-        
-        delete [] email;
-        delete [] s;
-        }
-
-    if( ! mKeyField.isVisible() ) {
-        char *key = mKeyField.getText();
-
-        if( mHideAccount ) {
-            int len = strlen( key );
-            for( int i=0; i<len; i++ ) {
-                if( key[i] != '-' ) {
-                    key[i] = 'X';
-                    }
-                }   
-            }
-
-        char *s = autoSprintf( "%s %s", translate( "accountKey" ), key );
-        
-        pos = mKeyField.getPosition();
-        
-        pos.x -= 80;
-        pos.y += 10;
-        setDrawColor( 1, 1, 1, 1.0 );
-        mainFont->drawString( s, pos, alignCenter );
-        
-        delete [] key;
-        delete [] s;
-        }
-    
-
-    // YummyLife: Adjust position of lifeTokensString to be in top right
-    //pos = mEmailField.getPosition();
-    //pos.y += 100;
-    pos.x = 0;
-    pos.y = 60;
-
-    if( mFPSMeasureDone && 
-        ! mRedetectButton.isVisible() &&
-        ! mDisableCustomServerButton.isVisible() ) {
-        
-        drawTokenMessage( pos );
-        
-        /* YummyLife: We want it to not be aligned with the email field
-        pos = mEmailField.getPosition();
-        
-        pos.x = 
-            ( mTutorialButton.getPosition().x + 
-              mLoginButton.getPosition().x )
-            / 2;
-
-        pos.x -= 32;
-        */
-        pos.x = 0;
-        pos.y = 75;
-
-        // YummyLife: 2HOL has no leaderboard or fitness score
-        if( ! tholCompat ) {
-            YummyLife::drawLeaderboardName(pos);
-            }
-
-        pos.x = 0;
-        pos.y = 30;
-        
-        if( ! tholCompat &&
-            YummyLife::AccountManager::loginSharedAccountIndex == -1) {
-            drawFitnessScore( pos );
-
-            if( isFitnessScoreReady() ) {
-                mGenesButton.setVisible( true );
-                }
-        }
-
-        // YummyLife: Add fade affect, since the tip now covers this text
-        if(mTip == NULL && mLastTipFade < 0.5 && mTimedTipMessage == NULL){
-            // YumLife: show window title with version info
-            pos = mServicesButton.getPosition();
-            pos.y += 50;
-            pos.x = 0;
-            float fade = 1.0 - (mLastTipFade * 2);
-            setDrawColor( 0.5, 1, 0.5, fade );
-            mainFont->drawString( getWindowTitle(), pos, alignCenter );
-            }
-        }
-
-    if(showEditAccountWindow || showChangeAccountWindow) { 
-        // Display background for both edit and change account windows
-        setDrawColor(0.2, 0.2, 0.3, 0.95);
-        doublePair backGroundStart = {-610, 300};
-        doublePair backGroundEnd = {-150, -240};
-        drawRect(backGroundStart.x, backGroundStart.y, backGroundEnd.x, backGroundEnd.y);
-
-        mAcntCloseButton.base_draw(inViewCenter, inViewSize);
-
-        if(showEditAccountWindow) {
-            // Draw the edit account fields and buttons over the top of the window
-            if(!shouldSharedAccountOptionsBeVisable) mAcntEmailField.base_draw(inViewCenter, inViewSize); // Email field is only for local accounts
-            mAcntKeyField.base_draw(inViewCenter, inViewSize);
-            mAcntNotesField.base_draw(inViewCenter, inViewSize);
-            if(!inSaveAccountProcess) mAcntConfirmButton.base_draw(inViewCenter, inViewSize);
-            mAcntCancelButton.base_draw(inViewCenter, inViewSize);
-            if(shouldAcntPasteButtonBeVisable) mAcntPasteButton.base_draw(inViewCenter, inViewSize);
-
-            if(shouldSharedAccountOptionsBeVisable) mAccessTokenCopyButton.base_draw(inViewCenter, inViewSize);
-            if(shouldOwnerSharedAccountOptionsBeVisable) mDeleteSharedAccountButton.base_draw(inViewCenter, inViewSize);
-
-            if(inSaveAccountProcess) {
-                // Draw saving message
-                doublePair msgPos1 = { (backGroundStart.x + backGroundEnd.x) / 2, backGroundEnd.y + 190 };
-                doublePair msgPos2 = {  msgPos1.x, msgPos1.y - 40 };
-                setDrawColor(1, 1, 1, 1);
-                mainFont->drawString( translateWithDefault("yummyLifeSavingAccountMessage", "Leaderboard Name..."), msgPos1, alignCenter);
-                char* secondsStr = autoSprintf("Timeout: %.1f/%.0fs", game_getCurrentTime() - accountSaveStartTime, SAVE_ACCOUNT_TIMEOUT_SECONDS);
-                mainFont->drawString( secondsStr, msgPos2, alignCenter);
-                delete [] secondsStr;
-            }
-        }
-
-        if(showChangeAccountWindow) {
-
-            int maxNumberLinesInView = 6;
-
-            // Draw the account management buttons over the top of the window
-            mAcntNewButton.base_draw(inViewCenter, inViewSize);
-            mAcntEditButton.base_draw(inViewCenter, inViewSize);
-            mAcntSelectButton.base_draw(inViewCenter, inViewSize);
-            if(confirmDeleteAccount) mAcntDeleteConfirmButton.base_draw(inViewCenter, inViewSize);
-            else mAcntDeleteButton.base_draw(inViewCenter, inViewSize);
-            mAcntPrevButton.base_draw(inViewCenter, inViewSize);
-            mAcntNextButton.base_draw(inViewCenter, inViewSize);
-
-            // Draw account list (scrollable window)
-            int totalAccounts = (int)YummyLife::AccountManager::accounts.size();
-            int visible = std::min(maxNumberLinesInView, totalAccounts);
-
-            int startIndex = 0;
-            if (hoveredAccountIndex != -1) {
-                startIndex = hoveredAccountIndex - visible / 2;
-                if (startIndex < 0) startIndex = 0;
-                if (startIndex + visible > totalAccounts) startIndex = std::max(0, totalAccounts - visible);
-            }
-
-            for (int i = 0; i < visible; ++i) {
-                int idx = startIndex + i;
-                YummyLife::AccountManager::Account &acnt = YummyLife::AccountManager::accounts[idx];
-
-                doublePair lb_name_pos = {backGroundStart.x + 10, backGroundStart.y - 120 - (i * 75)};
-                doublePair notes_pos = {backGroundStart.x + 10, lb_name_pos.y - 30};
-
-                // Draw selection indicator
-                if(idx == selectedAccountIndex) {
-                    doublePair selectPos = {backGroundEnd.x - 50, lb_name_pos.y + 10};
-                    setDrawColor(0, 1, 0, 1);
-                    mainFont->drawString("*", selectPos, alignCenter);
-                }
-
-                // Draw account type indicator
-                {
-                    doublePair typePos = {backGroundEnd.x - 90, lb_name_pos.y + 10};
-                    if(acnt.type == YummyLife::AccountManager::Account::Type::SHARED) {
-                        const char* typeStr = acnt.isOwner ? "[O]" : "[S]";
-                        if(acnt.isOwner) setDrawColor(1, 0.8, 0, 1); // Gold = shared owner
-                        else setDrawColor(0, 0.8, 1, 1); // Cyan = shared non-owner
-                        mainFont->drawString(typeStr, typePos, alignCenter);
-                    }
-                }
-
-                if(idx == hoveredAccountIndex) {
-                    doublePair highlightPosStart = {backGroundStart.x + 5, lb_name_pos.y + 30};
-                    doublePair highlightPosEnd = {backGroundEnd.x - 5, notes_pos.y - 15};
-                    setDrawColor(1, 1, 0, 0.5);
-                    drawRect(highlightPosStart.x, highlightPosStart.y, highlightPosEnd.x, highlightPosEnd.y);
-                    setDrawColor(1, 1, 0, 1); // Highlight text in yellow
-                } else {
-                    setDrawColor(1, 1, 1, 1);
-                }
-
-                if(idx == selectedAccountIndex) {
-                    setDrawColor(0, 1, 0, 1); // Selected account text in green
-                }
-
-                // Draw fields
-                const char* lbName = (acnt.leaderboardName == "") ? "N/A" : acnt.leaderboardName.c_str();
-                mainFont->drawString(lbName, lb_name_pos, alignLeft);
-                const char* notes = (acnt.notes == "") ? "-----" : acnt.notes.c_str();
-                mainFont->drawString(notes, notes_pos, alignLeft);
-            }
-
-            // Optional: draw small up/down indicators
-            setDrawColor(1, 1, 1, 1);
-            if (startIndex > 0) {
-                doublePair arrowPos = {backGroundEnd.x - 30, backGroundStart.y - 90};
-                mainFont->drawString("^", arrowPos, alignCenter);
-            }
-            if (startIndex + visible < totalAccounts) {
-                doublePair arrowPos = {backGroundEnd.x - 30, backGroundEnd.y + 30};
-                mainFont->drawString("v", arrowPos, alignCenter);
-            }
-        }
-    }
-}

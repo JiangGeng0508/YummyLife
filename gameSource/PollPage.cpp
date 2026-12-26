@@ -36,7 +36,7 @@ PollPage::PollPage( const char *inReviewServerURL )
 
     setButtonStyle( &mSubmitButton );
 
-    //mSubmitButton.setVisible( false );
+    mSubmitButton.setVisible( false );
     
     mSubmitButton.addActionListener( this );
     addComponent( &mSubmitButton );
@@ -158,24 +158,9 @@ void PollPage::makeActive( char inFresh ) {
         mWebRequest = -1;
         }
     
-    if( strcmp( userEmail, "" ) == 0 ||
-        strcmp( accountKey, "" ) == 0 ) {
-        setSignal( "done" );
-        return;
-        }
-
-    char *url = autoSprintf( "%s?action=check_for_poll&"
-                             "email=%s",
-                             mReviewServerURL, userEmail );
-    
-    mWebRequest = startWebRequest( "GET", url, NULL );
-    
-    delete [] url;
-
-    mWebRequestIsSubmit = false;
-    
+    // Even a skipped poll is drawn for one frame before the router
+    // consumes "done". Never expose a submit button without answers.
     mSubmitButton.setVisible( false );
-    setWaiting( true );
 
     if( mQuestion != NULL ) {
         delete [] mQuestion;
@@ -187,6 +172,21 @@ void PollPage::makeActive( char inFresh ) {
         delete mAnswerButtons;
         mAnswerButtons = NULL;
         }
+
+    if( !mReviewServerURL[0] || !userEmail || !userEmail[0] ||
+        !accountKey || !accountKey[0] ) {
+        setWaiting( false );
+        setSignal( "done" );
+        return;
+        }
+
+    char *url = autoSprintf( "%s?action=check_for_poll&email=%s",
+                             mReviewServerURL, userEmail );
+    mWebRequest = startWebRequest( "GET", url, NULL );
+    delete [] url;
+
+    mWebRequestIsSubmit = false;
+    setWaiting( true );
     }
 
 

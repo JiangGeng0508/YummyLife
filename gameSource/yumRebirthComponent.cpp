@@ -1,4 +1,5 @@
 #include "yumRebirthComponent.h"
+#include "yummyLife.h"
 
 #include "minorGems/game/Font.h"
 #include "minorGems/game/game.h"
@@ -12,6 +13,8 @@
 #include <unordered_map>
 
 using Options = yumRebirthComponent::Options;
+
+extern Font *smallFont;
 
 static bool enabled = false;
 static Options currentOptions = 0;
@@ -53,21 +56,26 @@ std::unordered_map<std::string, Options> configNameMapping = [] {
     return map;
 }();
 
-yumRebirthComponent::yumRebirthComponent(Font *font, double x, double y, double offX, double offY)
-    : PageComponent(x, y), mFont(font), mOffX(offX), mOffY(offY), mEnabledCheckbox(0, 0, 4.0) {
+yumRebirthComponent::yumRebirthComponent(Font *font, double x, double y,
+                                         double offX, double offY, Layout layout)
+    : PageComponent(x, y), mFont(font), mLayout(layout),
+      mEnabledCheckbox(0, 0, 4.0) {
 
     addComponent(&mEnabledCheckbox);
     mEnabledCheckbox.addActionListener(this);
-    mEnabledCheckbox.setToggled(currentOptions != 0);
+    mEnabledCheckbox.setMouseOverTip(
+        translateWithDefault("enableAutoDieTip", "CHOOSE WHICH BIRTHS TO KEEP"));
+    mEnabledCheckbox.setMouseOverTipB(
+        translateWithDefault("disableAutoDieTip", "KEEP EVERY LIFE WITHOUT CLEARING YOUR CHOICES"));
 
     // now talking in relative coordinates for future rendering
-    x = mOffX; y = mOffY;
+    x = offX; y = offY;
     auto addOption = [&](Options option) {
         CheckboxButton *checkbox = new CheckboxButton(x, y, 4.0);
         addComponent(checkbox);
         checkbox->addActionListener(this);
         mOptionCheckboxes.push_back(OptionCheckbox{option, checkbox});
-        y -= 35;
+        y -= layout == Sidebar ? 60 : 35;
     };
 
     addOption(BIOME_ARCTIC);
@@ -75,13 +83,14 @@ yumRebirthComponent::yumRebirthComponent(Font *font, double x, double y, double 
     addOption(BIOME_JUNGLE);
     addOption(BIOME_DESERT);
     
-    x = mOffX + 240; y = mOffY;
+    x = offX + (layout == Sidebar ? 168 : 240); y = offY;
     addOption(GENDER_FEMALE);
     addOption(GENDER_MALE);
 
     y -= 15;
     addOption(REGION_MAIN);
     addOption(REGION_DONKEYTOWN);
+    syncCheckboxes();
 }
 
 yumRebirthComponent::~yumRebirthComponent() {
@@ -95,35 +104,47 @@ bool yumRebirthComponent::isEnabled() {
 }
 
 void yumRebirthComponent::onMakeActive() {
-    if (!enabled) {
-        mEnabledCheckbox.setToggled(false);
-    }
+    syncCheckboxes();
 }
 
-void yumRebirthComponent::draw() {
-    // Synchronize checkbox state just before drawing for consistency. There
-    // are multiple instances of this component, but also this allows us to be
-    // lazy about updating the checkboxes when updating currentOptions.
+// Child controls draw before their parent and may receive another click before
+// the next frame. Sync immediately when the page opens or the selection changes.
+void yumRebirthComponent::syncCheckboxes() {
     mEnabledCheckbox.setToggled(enabled);
     for (auto optbox : mOptionCheckboxes) {
         bool on = currentOptions & optbox.option;
         optbox.checkbox->setToggled(on);
         optbox.checkbox->setVisible(enabled);
     }
+}
 
+void yumRebirthComponent::draw() {
     setDrawColor(1, 1, 1, 1.0);
 
     if (enabled) {
+        Font *optionFont = mLayout == Sidebar ? smallFont : mFont;
         for (auto optbox : mOptionCheckboxes) {
             doublePair pos = optbox.checkbox->getCenter();
+            if (mLayout == Sidebar) {
+                const char *group = nullptr;
+                if (optbox.option == BIOME_ARCTIC) group = translateWithDefault("birthBiome", "BIOME");
+                if (optbox.option == GENDER_FEMALE) group = translateWithDefault("birthSex", "SEX");
+                if (optbox.option == REGION_MAIN) group = translateWithDefault("birthRegion", "REGION");
+                if (group) {
+                    setDrawColor(1, 0.75, 0.2, 1);
+                    optionFont->drawString(group, {pos.x - 16, pos.y + 34}, alignLeft);
+                    setDrawColor(1, 1, 1, 1);
+                }
+            }
             pos.x += 24;
-            mFont->drawString(optionLabelMapping[optbox.option], pos, alignLeft);
+            optionFont->drawString(optionLabelMapping[optbox.option], pos, alignLeft);
         }
     }
 
     doublePair pos = mEnabledCheckbox.getCenter();
     pos.x += 24;
-    mFont->drawString(enabled ? "AUTO /DIE UNLESS:" : "AUTO /DIE", pos, alignLeft);
+    const char *label = enabled && mLayout == Standard ? "AUTO /DIE UNLESS:" : "AUTO /DIE";
+    mFont->drawString(label, pos, alignLeft);
 }
 
 void yumRebirthComponent::setOption(Options option, bool on) {
@@ -149,6 +170,7 @@ void yumRebirthComponent::setOption(Options option, bool on) {
 void yumRebirthComponent::actionPerformed(GUIComponent *inTarget) {
     if (inTarget == &mEnabledCheckbox) {
         enabled = mEnabledCheckbox.getToggled();
+        syncCheckboxes();
         return;
     }
 
@@ -156,6 +178,8 @@ void yumRebirthComponent::actionPerformed(GUIComponent *inTarget) {
         if (inTarget == optbox.checkbox) {
             bool on = optbox.checkbox->getToggled();
             setOption(optbox.option, on);
+            syncCheckboxes();
+            return;
         }
     }
 }

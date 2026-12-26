@@ -1,15 +1,18 @@
 #include "YumUpdatePage.h"
 
 #include "buttonStyle.h"
-#include "yummyLife.h"
 
 #include "minorGems/game/game.h"
 #include "minorGems/game/drawUtils.h"
 #include "minorGems/util/stringUtils.h"
 
+#include <algorithm>
+#include <cstdio>
+
 
 extern Font *mainFont;
 extern Font *smallFont;
+extern doublePair lastScreenViewCenter;
 
 extern int softwareVersionNumber;
 extern const char *yumSubVersion;
@@ -24,13 +27,14 @@ YumUpdatePage *YumUpdatePage::sActivePage = NULL;
 
 
 // the notes well, in page units
-static const double sWellTop = 255;
-static const double sWellBottom = -235;
-static const double sTextLeft = -585;
-static const double sTextRight = 560;
-static const double sScrollbarX = 600;
+static const double sWellTop = 236;
+static const double sTextLeft = -580;
+static const double sTextRight = 548;
+static const double sScrollbarX = 577;
+static const char *sTitle = "YUMMYLIFE UPDATE";
 
 static const double sBodyLineHeight = 26;
+static const double sHeadingHeight = 48;
 
 static const float sBodyColor = 0.9f;
 static const float sHeadingColor[3] = { 0.98f, 0.80f, 0.32f };
@@ -82,6 +86,23 @@ static std::string trim( const std::string &inText ) {
     size_t start = inText.find_first_not_of( ' ' );
     if( start == std::string::npos ) return "";
     return inText.substr( start, inText.find_last_not_of( ' ' ) - start + 1 );
+    }
+
+
+// Only measure the part near the break, even on a very long unbroken URL.
+static size_t fittingPrefix( Font *inFont, const char *inText, size_t inLength,
+                            double inWidth ) {
+    size_t low = 0, high = std::min<size_t>( 32, inLength );
+    while( high < inLength && inFont->measureString( inText, high ) <= inWidth ) {
+        low = high;
+        high = std::min( high * 2, inLength );
+        }
+    while( low < high ) {
+        size_t mid = ( low + high + 1 ) / 2;
+        if( inFont->measureString( inText, mid ) <= inWidth ) low = mid;
+        else high = mid - 1;
+        }
+    return low;
     }
 
 
@@ -190,13 +211,15 @@ static std::vector<Word> parseInline( const std::string &inText, int inBaseStyle
 
 YumUpdatePage::YumUpdatePage()
         : mNotesHeight( 0 ), mScroll( 0 ), mRelaunchCountdown( -1 ),
-          mBackButton( mainFont, -500, -300, "BACK" ),
-          mBrowserButton( mainFont, 420, -300, "OPEN IN BROWSER" ),
-          mUpdateButton( mainFont, 0, -300, "UPDATE NOW" ) {
+          mBackButton( mainFont, -400, -272, "BACK" ),
+          mBrowserButton( mainFont, 400, -272, "OPEN IN BROWSER" ),
+          mUpdateButton( mainFont, 0, -272, "UPDATE NOW" ) {
 
+    setDarkButtonStyle( &mBackButton );
+    setButtonStyle( &mUpdateButton );
     TextButton *buttons[] = { &mBackButton, &mBrowserButton, &mUpdateButton };
     for( TextButton *button : buttons ) {
-        setButtonStyle( button );
+        button->setSize( 360, 60 );
         addComponent( button );
         button->addActionListener( this );
         }
@@ -227,7 +250,7 @@ void YumUpdatePage::addText( const std::string &inMarkdown, Font *inFont,
     std::vector<Word> words = parseInline( inMarkdown, PLAIN, BOLD, CODE );
     if( words.empty() ) return;
 
-    double spaceWidth = inFont->measureString( " " );
+    double spaceWidth = inFont->measureString( " " ) + 2 * inFont->getCharSpacing();
     double left = sTextLeft + inIndent;
 
     Line line = {};
@@ -251,34 +274,54 @@ void YumUpdatePage::addText( const std::string &inMarkdown, Font *inFont,
     for( const Word &word : words ) {
         Style style = (Style)word.style;
         double width = inFont->measureString( word.text.c_str() );
-        double gap = word.spaceBefore ? spaceWidth : 0;
+        double right = sTextRight - ( style == CODE ? 4 : 0 );
 
-        // a code box is drawn 4 wider than its text each side, so give it room
-        if( !line.pieces.empty() &&
-            ( style == CODE ) != ( line.pieces.back().style == CODE ) ) {
-            gap += 6;
+        if( !line.pieces.empty() ) {
+            Piece &previous = line.pieces.back();
+            if( previous.style == style ) {
+                // Kerning and character spacing apply to the joined run.
+                std::string joined = previous.text;
+                if( word.spaceBefore ) joined += ' ';
+                joined += word.text;
+                double joinedWidth = inFont->measureString( joined.c_str() );
+                if( previous.x + joinedWidth <= right ) {
+                    previous.text.swap( joined );
+                    previous.width = joinedWidth;
+                    x = previous.x + joinedWidth;
+                    continue;
+                    }
+                finishLine();
+                x = left;
+                }
+            else {
+                x += word.spaceBefore ? spaceWidth : inFont->getCharSpacing();
+                if( style == CODE || previous.style == CODE ) x += 6;
+                if( x + width > right ) {
+                    finishLine();
+                    x = left;
+                    }
+                }
             }
 
-        if( !line.pieces.empty() && x + gap + width > sTextRight ) {
+        // A single word can exceed the whole row. Keep its style on every
+        // continuation, but leave the bullet on the first line only.
+        size_t start = 0;
+        do {
+            size_t length = word.text.size() - start;
+            if( start > 0 || width > right - x ) {
+                length = fittingPrefix( inFont, word.text.c_str() + start,
+                                        length, right - x );
+                if( length == 0 ) length = 1;
+                width = inFont->measureString( word.text.c_str() + start, length );
+                }
+            line.pieces.push_back( { word.text.substr( start, length ),
+                                     style, x, width } );
+            start += length;
+            x += width;
+            if( start == word.text.size() ) break;
             finishLine();
             x = left;
-            }
-
-        if( line.pieces.empty() ) {
-            line.pieces.push_back( { word.text, style, x, width } );
-            }
-        else if( line.pieces.back().style == style ) {
-            // same style as what's before it on the line, one piece
-            Piece &previous = line.pieces.back();
-            if( word.spaceBefore ) previous.text += " ";
-            previous.text += word.text;
-            previous.width = inFont->measureString( previous.text.c_str() );
-            }
-        else {
-            line.pieces.push_back( { word.text, style, x + gap, width } );
-            }
-
-        x = line.pieces.back().x + line.pieces.back().width;
+            } while( true );
         }
 
     finishLine();
@@ -303,7 +346,7 @@ void YumUpdatePage::layoutNotes( const std::string &inMarkdown ) {
         size_t indent = text.find_first_not_of( ' ' );
 
         if( trimmed.empty() ) {
-            if( !lastWasGap ) addGap( 12, false );
+            if( !lastWasGap && !mLines.empty() ) addGap( 12, false );
             lastWasGap = true;
             continue;
             }
@@ -325,19 +368,23 @@ void YumUpdatePage::layoutNotes( const std::string &inMarkdown ) {
             if( mNotesHeight > 0 ) addGap( 10, false );
 
             if( hashes == 1 ) {
-                addText( heading, mainFont, 1, 1, 1, 0, 48, false );
+                addText( heading, mainFont, 1, 1, 1, 0, sHeadingHeight, false );
                 }
             else {
+                size_t before = mLines.size();
                 addText( heading, smallFont, sHeadingColor[0], sHeadingColor[1],
                          sHeadingColor[2], 0, hashes == 2 ? 32 : 30, false );
-                mLines.back().underline = hashes == 2;
+                if( hashes == 2 && mLines.size() > before ) {
+                    mLines.back().underline = true;
+                    }
                 }
             }
         else if( trimmed.size() >= 2 && trimmed[1] == ' ' &&
                  ( trimmed[0] == '-' || trimmed[0] == '*' || trimmed[0] == '+' ) ) {
-            // bullets, one level for every two spaces in front
+            // Limit malformed indentation so the text still has room.
+            double offset = 26 * ( 1 + std::min<size_t>( indent / 2, 8 ) );
             addText( trim( trimmed.substr( 2 ) ), smallFont, sBodyColor,
-                     sBodyColor, sBodyColor, 26 + ( indent / 2 ) * 26,
+                     sBodyColor, sBodyColor, offset,
                      sBodyLineHeight, true );
             }
         else if( trimmed[0] == '>' ) {
@@ -358,21 +405,34 @@ void YumUpdatePage::layoutNotes( const std::string &inMarkdown ) {
 
 
 
-bool YumUpdatePage::isBusy() {
-    Updater::State state = Updater::getState();
-    return state == Updater::DOWNLOADING || state == Updater::INSTALLING ||
-           state == Updater::DONE;
+bool YumUpdatePage::isBusy() const {
+    return mState == Updater::DOWNLOADING || mState == Updater::INSTALLING ||
+           mState == Updater::DONE;
     }
 
 
-void YumUpdatePage::updateButtons() {
-    bool busy = isBusy();
+void YumUpdatePage::updateStatus( bool inForce ) {
+    // The worker can advance between drawing the controls and the notes.
+    // Use one snapshot for the buttons, notice, scroll range and progress.
+    Updater::State state = Updater::getState();
+    if( !inForce && state == mState ) return;
+    mState = state;
 
-    mBackButton.setVisible( !busy );
-    mBrowserButton.setVisible( !busy );
-    mUpdateButton.setVisible( !busy && mCannotUpdateReason.empty() );
-    mUpdateButton.setLabelText( Updater::getState() == Updater::FAILED ?
-                                "TRY AGAIN" : "UPDATE NOW" );
+    mBackButton.setVisible( !isBusy() );
+    mBrowserButton.setVisible( !isBusy() );
+    mUpdateButton.setVisible( !isBusy() && mCannotUpdateReason.empty() );
+    mUpdateButton.setLabelText( state == Updater::FAILED ? "TRY AGAIN" : "UPDATE NOW" );
+    mUpdateButton.setSize( 360, 60 );
+
+    std::string notice;
+    if( state == Updater::FAILED ) {
+        notice = "Update failed: " + Updater::getError();
+        }
+    else if( !isBusy() && !mCannotUpdateReason.empty() ) {
+        notice = "Can't update from here: " + mCannotUpdateReason;
+        }
+    mNotice.setText( notice.c_str() );
+    mScroll = std::min( mScroll, maxScroll() );
     }
 
 
@@ -384,19 +444,40 @@ void YumUpdatePage::makeActive( char inFresh ) {
         mCannotUpdateReason.empty() ) {
         mCannotUpdateReason = "this copy can't update itself";
         }
+    if( mCannotUpdateReason.empty() ) setDarkButtonStyle( &mBrowserButton );
+    else setButtonStyle( &mBrowserButton );
 
     if( inFresh ) {
-        layoutNotes( Updater::getLatestRelease().notes );
+        lastScreenViewCenter = { 0, 0 };
+        setViewCenterPosition( 0, 0 );
+        const Updater::Release &release = Updater::getLatestRelease();
+        mVersions = "v" + std::to_string( softwareVersionNumber ) + yumSubVersion +
+                    "  ->  " + toASCII( release.tag );
+        double available = 580 - sTextLeft - mainFont->measureString( sTitle ) - 80;
+        if( smallFont->measureString( mVersions.c_str() ) > available ) {
+            available -= smallFont->measureString( "..." ) + smallFont->getCharSpacing();
+            mVersions.resize( fittingPrefix( smallFont, mVersions.c_str(),
+                                             mVersions.size(), available ) );
+            mVersions += "...";
+            }
+        layoutNotes( release.notes );
         mScroll = 0;
+        mDraggingNotes = false;
+        mRelaunchCountdown = -1;
         }
 
-    updateButtons();
+    updateStatus( true );
     }
 
 
 
-double YumUpdatePage::maxScroll() {
-    double extra = mNotesHeight - ( sWellTop - sWellBottom );
+double YumUpdatePage::notesBottom() const {
+    return mNotice.empty() ? -220 : -150;
+    }
+
+
+double YumUpdatePage::maxScroll() const {
+    double extra = mNotesHeight - ( sWellTop - notesBottom() );
     return extra > 0 ? extra : 0;
     }
 
@@ -409,6 +490,7 @@ void YumUpdatePage::scrollBy( double inAmount ) {
 
 
 void YumUpdatePage::pointerDown( float inX, float inY ) {
+    mDraggingNotes = inY >= notesBottom() && inY <= sWellTop;
     mLastDragY = inY;
     }
 
@@ -416,7 +498,7 @@ void YumUpdatePage::pointerDown( float inX, float inY ) {
 void YumUpdatePage::pointerDrag( float inX, float inY ) {
 #ifdef MOBILE
     // the notes follow the finger
-    scrollBy( inY - mLastDragY );
+    if( mDraggingNotes ) scrollBy( inY - mLastDragY );
 #endif
     mLastDragY = inY;
     }
@@ -440,7 +522,9 @@ void YumUpdatePage::keyDown( unsigned char inASCII ) {
 
 
 void YumUpdatePage::specialKeyDown( int inKeyCode ) {
-    double page = sWellTop - sWellBottom - sBodyLineHeight;
+    // Only full lines are drawn. Overlap by the tallest line so Page Down
+    // never skips a heading that straddled the bottom of the previous page.
+    double page = sWellTop - notesBottom() - sHeadingHeight;
 
     switch( inKeyCode ) {
         case MG_KEY_UP:        scrollBy( -sBodyLineHeight ); break;
@@ -467,17 +551,17 @@ void YumUpdatePage::actionPerformed( GUIComponent *inTarget ) {
         launchURL( urlCopy );
         delete [] urlCopy;
         }
-    else if( inTarget == &mUpdateButton ) {
+    else if( inTarget == &mUpdateButton && mCannotUpdateReason.empty() ) {
         Updater::startUpdate();
-        updateButtons();
+        updateStatus( true );
         }
     }
 
 
 void YumUpdatePage::step() {
-    updateButtons();
+    updateStatus();
 
-    if( Updater::getState() != Updater::DONE ) return;
+    if( mState != Updater::DONE ) return;
 
     // a few frames so "Restarting..." gets drawn before the window goes
     if( mRelaunchCountdown < 0 ) mRelaunchCountdown = 3;
@@ -494,27 +578,16 @@ void YumUpdatePage::step() {
 void YumUpdatePage::draw( doublePair inViewCenter, double inViewSize ) {
     doublePair pos;
 
-    // ---- heading ----
-    setDrawColor( 1, 1, 1, 1 );
-    pos.x = sTextLeft;
-    pos.y = 305;
-    mainFont->drawString( "YUMMYLIFE UPDATE", pos, alignLeft );
+    setDrawColor( 1, 0.75, 0.2, 1 );
+    mainFont->drawString( sTitle, { sTextLeft, 286 }, alignLeft );
+    drawRect( sTextLeft, 252, 580, 254 );
+    setDrawColor( 1, 0.92, 0.75, 1 );
+    smallFont->drawString( mVersions.c_str(), { 580, 286 }, alignRight );
 
-    char *versions = autoSprintf( "v%d%s  ->  %s", softwareVersionNumber,
-                                  yumSubVersion,
-                                  Updater::getLatestRelease().tag.c_str() );
-    setDrawColor( sHeadingColor[0], sHeadingColor[1], sHeadingColor[2], 1 );
-    pos.x = sTextRight;
-    pos.y = 302;
-    smallFont->drawString( versions, pos, alignRight );
-    delete [] versions;
-
-    // ---- the notes ----
-    doublePair wellCenter = { 0, ( sWellTop + sWellBottom ) / 2 };
-    setDrawColor( 0, 0, 0, 0.30 );
-    drawRect( wellCenter, 625, ( sWellTop - sWellBottom ) / 2 + 14 );
-
-    double viewHeight = sWellTop - sWellBottom;
+    double bottom = notesBottom();
+    double viewHeight = sWellTop - bottom;
+    setDrawColor( 0.32, 0.30, 0.26, 1 );
+    drawRect( sTextLeft, bottom - 10, 580, bottom - 8 );
 
     for( const Line &line : mLines ) {
         // only lines that fit entirely in the well, there's no clipping
@@ -567,65 +640,68 @@ void YumUpdatePage::draw( doublePair inViewCenter, double inViewSize ) {
 
     // ---- scrollbar, to show there's more ----
     if( maxScroll() > 0 ) {
-        setDrawColor( 1, 1, 1, 0.10 );
-        drawRect( sScrollbarX - 3, sWellBottom, sScrollbarX + 3, sWellTop );
+        setDrawColor( 1, 1, 1, 0.16 );
+        drawRect( sScrollbarX - 3, bottom, sScrollbarX + 3, sWellTop );
 
         double thumbHeight = viewHeight * viewHeight / mNotesHeight;
         if( thumbHeight < 30 ) thumbHeight = 30;
         double thumbTop = sWellTop -
             ( mScroll / maxScroll() ) * ( viewHeight - thumbHeight );
 
-        setDrawColor( 1, 1, 1, 0.45 );
+        setDrawColor( 1, 0.75, 0.2, 1 );
         drawRect( sScrollbarX - 3, thumbTop - thumbHeight,
                   sScrollbarX + 3, thumbTop );
         }
 
-    // ---- the line under the notes ----
-    Updater::State state = Updater::getState();
-
-    pos.x = sTextLeft;
-    pos.y = -258;
-
-    if( state == Updater::FAILED ) {
-        std::string message = "Update failed: " + Updater::getError();
-        setDrawColor( 1, 0.45f, 0.4f, 1 );
-        smallFont->drawString( message.c_str(), pos, alignLeft );
+    if( isBusy() ) {
+        drawProgress();
         }
-    else if( !isBusy() && !mCannotUpdateReason.empty() ) {
-        std::string message = "Can't update from here: " + mCannotUpdateReason;
-        setDrawColor( 0.72f, 0.72f, 0.72f, 1 );
-        smallFont->drawString( message.c_str(), pos, alignLeft );
+    else if( !mNotice.empty() ) {
+        if( mState == Updater::FAILED ) setDrawColor( 1, 0.45f, 0.4f, 1 );
+        else setDrawColor( 0.8, 0.8, 0.8, 1 );
+        mNotice.draw( { 0, -198 } );
         }
+    }
 
-    if( !isBusy() ) return;
 
-    // ---- progress, where the buttons were ----
-    long long done, total;
-    Updater::getProgress( &done, &total );
 
+void YumUpdatePage::drawProgress() {
+    char progress[128];
+    const char *status;
     double fraction = 1;
-    char status[128];
-
-    if( state == Updater::DOWNLOADING ) {
-        fraction = total > 0 ? (double)done / total : 0;
-        if( fraction > 1 ) fraction = 1;
-        snprintf( status, sizeof(status), "Downloading   %.1f / %.1f MB",
-                  done / 1048576.0, total / 1048576.0 );
-        }
-    else if( state == Updater::INSTALLING ) {
-        snprintf( status, sizeof(status), "Installing..." );
+    bool showBar = true;
+    if( mState == Updater::DOWNLOADING ) {
+        long long done, total;
+        Updater::getProgress( &done, &total );
+        status = progress;
+        done = std::max( 0LL, done );
+        if( total > 0 ) {
+            done = std::min( done, total );
+            fraction = (double)done / total;
+            int percent = done == total ? 100 : std::min( 99, (int)( fraction * 100 ) );
+            snprintf( progress, sizeof progress, "DOWNLOADING   %.1f / %.1f MB   (%d%%)",
+                      done / 1048576.0, total / 1048576.0, percent );
+            }
+        else {
+            // No size estimate. Report bytes received without a fake total.
+            showBar = false;
+            snprintf( progress, sizeof progress, "DOWNLOADING   %.1f MB RECEIVED",
+                      done / 1048576.0 );
+            }
         }
     else {
-        snprintf( status, sizeof(status), "Restarting..." );
+        status = mState == Updater::INSTALLING ? "INSTALLING..." : "RESTARTING...";
         }
 
-    setDrawColor( 1, 1, 1, 1 );
-    pos.x = 0;
-    pos.y = -278;
-    smallFont->drawString( status, pos, alignCenter );
+    setDrawColor( 1, 0.75, 0.2, 1 );
+    Font *font = mainFont->measureString( status ) > 1120 ? smallFont : mainFont;
+    font->drawString( status, { 0, showBar ? -254.0 : -272.0 }, alignCenter );
+    if( !showBar ) return;
 
-    setDrawColor( 1, 1, 1, 0.15 );
-    drawRect( -300, -312, 300, -300 );
-    setDrawColor( 0.55f, 0.95f, 0.55f, 1 );
-    drawRect( -300, -312, -300 + 600 * fraction, -300 );
+    setDrawColor( 1, 1, 1, 1 );
+    drawRect( -180, -302, 180, -282 );
+    setDrawColor( 0, 0, 0, 1 );
+    drawRect( -178, -300, 178, -284 );
+    setDrawColor( 0.8, 0.8, 0.8, 1 );
+    drawRect( -178, -300, -178 + 356 * fraction, -284 );
     }

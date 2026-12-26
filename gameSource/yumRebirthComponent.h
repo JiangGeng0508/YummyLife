@@ -28,9 +28,13 @@ class yumRebirthComponent : public PageComponent, public ActionListener {
         static constexpr Options REGION_DONKEYTOWN = 1 << 7;
         static constexpr Options REGION_ALL = REGION_MAIN | REGION_DONKEYTOWN;
 
+        enum Layout { Standard, Sidebar };
+
         // x, y: center of the enable checkbox
         // offX, offY: relative coords of the full selection UI when enabled
-        yumRebirthComponent(class Font *font, double x, double y, double offX = 10.0, double offY = -40.0);
+        yumRebirthComponent(class Font *font, double x, double y,
+                            double offX = 10.0, double offY = -40.0,
+                            Layout layout = Standard);
         virtual ~yumRebirthComponent();
     
         virtual void draw();
@@ -54,7 +58,7 @@ class yumRebirthComponent : public PageComponent, public ActionListener {
     private:
         class Font *mFont;
 
-        double mOffX, mOffY;
+        Layout mLayout;
 
         CheckboxButton mEnabledCheckbox;
 
@@ -65,6 +69,7 @@ class yumRebirthComponent : public PageComponent, public ActionListener {
 
         std::vector<OptionCheckbox> mOptionCheckboxes;
 
+        void syncCheckboxes();
         static void setOption(Options option, bool on);
 };
 

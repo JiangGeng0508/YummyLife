@@ -14,7 +14,7 @@ Button::Button( double inX, double inY,
           mActive( true ), mHover( false ), 
           mPressStartedHere( false ), mDragOver( false ),
           mWide( inWide ), mHigh( inHigh ), mPixWidth( inPixelSize ),
-          mMouseOverTip( NULL ),
+          mMouseOverTip( NULL ), mHoverX( 0 ),
           mBracketCoverLength( -1.0 ),
           mDrawBackground( true ) {
     
@@ -29,6 +29,7 @@ Button::Button( double inX, double inY,
     setDragOverFillColor( 0.1, 0.1, 0.1, 1 );
 
     setHoverBorderColor( 0.75, 0.75, 0.75, 1 );
+    setDragOverBorderColor( 0.25, 0.25, 0.25, 1 );
 
     mContentsShift.x = 0;
     mContentsShift.y = 0;
@@ -44,6 +45,9 @@ Button::~Button() {
 
 void Button::setActive( char inActive ) {
     mActive = inActive;
+    if( !mActive ) {
+        clearState();
+        }
     }
 
 
@@ -67,7 +71,8 @@ void Button::setSize( double inWide, double inHigh ) {
 
 
 
-void Button::setMouseOverTip( const char *inTipMessage ) {
+void Button::setMouseOverTip( const char *inTipMessage, bool inPreferAbove ) {
+    mPreferTipAbove = inPreferAbove;
     if( mMouseOverTip != NULL ) {
         delete [] mMouseOverTip;
         }
@@ -88,9 +93,6 @@ void Button::setVisible( char inIsVible ) {
         
     if( ! mVisible ) {
         clearState();
-        if( mMouseOverTip != NULL ) {
-            clearToolTip( mMouseOverTip );
-            }
         }
     }
 
@@ -127,7 +129,7 @@ void Button::draw() {
             setDrawColor( mHoverBorderColor );
             }
         else if( mDragOver ) {
-            setDrawColor( 0.25, 0.25, 0.25, 1 );
+            setDrawColor( mDragOverBorderColor );
             }
         else {
             setDrawColor( 0.5, 0.5, 0.5, 1 );
@@ -219,20 +221,18 @@ char Button::isInside( float inX, float inY ) {
 
 
 
+bool Button::getCursorTip( CursorTip &outTip ) {
+    if( mHover && !mIgnoreEvents && mMouseOverTip != NULL && mMouseOverTip[0] ) {
+        outTip = { mMouseOverTip, mHoverX, mHigh / 2, -mHigh / 2, mPreferTipAbove };
+        return true;
+        }
+    return false;
+    }
+
+
 void Button::pointerMove( float inX, float inY ) {
-    if( isInside( inX, inY ) ) {
-        mHover = true;
-        if( mMouseOverTip != NULL ) {
-            setToolTip( mMouseOverTip );
-            }
-        }
-    else {
-        if( mHover ) {
-            // just hovered out
-            setToolTip( NULL );
-            }
-        mHover = false;
-        }
+    mHover = isInside( inX, inY );
+    mHoverX = inX;
     }
 
 
@@ -246,19 +246,7 @@ void Button::pointerDown( float inX, float inY ) {
 
 
 void Button::pointerDrag( float inX, float inY ) {
-    if( mPressStartedHere && isInside( inX, inY ) ) {
-        if( mMouseOverTip != NULL ) {
-            setToolTip( mMouseOverTip );
-            }
-        mDragOver = true;
-        }
-    else {
-        if( mDragOver ) {
-            // just dragged out
-            setToolTip( NULL );
-            }
-        mDragOver = false;
-        }
+    mDragOver = mPressStartedHere && isInside( inX, inY );
     mHover = false;
     }
         
@@ -266,8 +254,10 @@ void Button::pointerDrag( float inX, float inY ) {
 
 void Button::pointerUp( float inX, float inY ) {
     if( mPressStartedHere && isInside( inX, inY ) ) {
-        mHover = true;
-        setToolTip( "" );
+#ifndef MOBILE
+        // A touch release has no subsequent hover-out event.
+        pointerMove( inX, inY );
+#endif
         fireActionPerformed( this );
         }
     mPressStartedHere = false;
@@ -328,6 +318,11 @@ void Button::setHoverBorderColor( float r, float g, float b, float a ) {
     mHoverBorderColor.g = g;
     mHoverBorderColor.b = b;
     mHoverBorderColor.a = a;
+    }
+
+
+void Button::setDragOverBorderColor( float r, float g, float b, float a ) {
+    mDragOverBorderColor = { r, g, b, a };
     }
 
 

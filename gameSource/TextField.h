@@ -91,6 +91,9 @@ class TextField : public PageComponent, public ActionListenerList {
         
         
         double getRightEdgeX();
+
+        // Override the character-based width for aligned forms.
+        void setWidth( double inWide );
         
 
         // defaults to false

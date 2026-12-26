@@ -8,6 +8,7 @@
 
 #include "buttonStyle.h"
 #include "hetuwmod.h"
+#include "yummyLife.h"
 
 #include "minorGems/game/Font.h"
 #include "minorGems/game/game.h"
@@ -49,6 +50,12 @@ YumSettingsPage::YumSettingsPage()
     setButtonStyle( &mSaveButton );
     setButtonStyle( &mResetButton );
     setButtonStyle( &mTouchHelpButton );
+    mExitButton.setMouseOverTip(
+        translateWithDefault( "configExitTip", "LEAVE WITHOUT SAVING CHANGES" ) );
+    mResetButton.setMouseOverTip(
+        translateWithDefault( "configRevertTip", "UNDO ALL UNSAVED CHANGES" ) );
+    mSaveButton.setMouseOverTip(
+        translateWithDefault( "configSaveTip", "SAVE MOD SETTINGS AND RESTART THE GAME" ) );
     addComponent( &mTouchHelpButton );
     mTouchHelpButton.addActionListener( this );
 

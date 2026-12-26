@@ -1,40 +1,30 @@
+#ifndef FINAL_MESSAGE_PAGE_INCLUDED
+#define FINAL_MESSAGE_PAGE_INCLUDED
+
 #include "GamePage.h"
-
-#include "minorGems/ui/event/ActionListener.h"
-
 #include "TextButton.h"
+#include "message.h"
+#include "minorGems/ui/event/ActionListener.h"
 
 
 class FinalMessagePage : public GamePage, ActionListener {
-        
     public:
-
         FinalMessagePage();
-        
-        ~FinalMessagePage();
 
+        void actionPerformed( GUIComponent *inTarget ) override;
 
-        virtual void actionPerformed( GUIComponent *inTarget );
-
-        
-        // must be a string literal
+        // A new message clears old details.
         void setMessageKey( const char *inKey );
 
-        // copied internally
-        // set to NULL to clear
+        // Already translated. Copied internally, NULL clears the details.
         void setSubMessage( const char *inSubMessage );
 
-        virtual void makeActive( char inFresh );
+        void makeActive( char inFresh ) override;
+        void draw( doublePair inViewCenter, double inViewSize ) override;
 
-        virtual void draw( doublePair inViewCenter, 
-                           double inViewSize );
-
-    protected:
-        const char *mKey;
-
-        char *mSubMessage;
-
+    private:
+        MenuMessage mMessage, mSubMessage;
         TextButton mQuitButton;
-        
     };
 
+#endif

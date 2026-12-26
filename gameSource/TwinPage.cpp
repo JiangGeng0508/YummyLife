@@ -51,6 +51,13 @@ TwinPage::TwinPage()
     setButtonStyle( &mPasteButton );
     setButtonStyle( &mLoginButton );
     setButtonStyle( &mCancelButton );
+
+    mGenerateButton.setMouseOverTip(
+        translateWithDefault( "generateTwinCodeTip", "MAKE A NEW RANDOM CODE" ) );
+    mCopyButton.setMouseOverTip( translate( "twinTip" ) );
+    mPasteButton.setMouseOverTip(
+        translateWithDefault( "pasteTwinCodeTip", "PASTE A CODE FROM A FRIEND" ) );
+    mLoginButton.setMouseOverTip( translate( "friendsTip" ) );
     
     addComponent( &mGenerateButton );
     addComponent( &mOpenFriendCodeShareButton );

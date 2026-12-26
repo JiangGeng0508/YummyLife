@@ -990,17 +990,15 @@ void YummyLife::Gallery::loadGalleryIndex(int inIndex) {
 
     const string fileName = galleryFileNames[galleryImageIndex];
 
-    if (isTgaFileName(fileName))
-        galleryImageSprite = loadSpriteBase(fileName.c_str()); // Try to load .tga file
-    else 
-        // this shouldn't happen anymore, since I filter out non-tga files
-        galleryImageSprite = loadSprite("swapButton.tga"); // Non-.tga files default to placeholder
-
-    // Check if the image failed, try to load swapButton again
-    if (!galleryImageSprite) {
-        std::cerr << "Failed to load image: " << fileName 
-                << ". Loading placeholder image instead.\n";
-        galleryImageSprite = loadSprite("swapButton.tga");
+    // Screenshots can be RGB or RGBA. The raw sprite loader only accepts
+    // RGBA, and using the lower-left corner as a colour key loses pixels.
+    Image *image = readTGAFileBase( fileName.c_str() );
+    galleryImageSprite = image ? fillSprite( image, false ) : nullptr;
+    delete image;
+    if( !galleryImageSprite ) {
+        std::cerr << "Failed to load image: " << fileName
+                  << ". Loading placeholder image instead.\n";
+        galleryImageSprite = loadSprite( "swapButton.tga" );
     }
 
     // Final fallback in case the placeholder also fails
@@ -1012,7 +1010,7 @@ void YummyLife::Gallery::loadGalleryIndex(int inIndex) {
     int imageHeight = getSpriteHeight(galleryImageSprite);
 
     float widthScale = (float)maxGalleryImageDim.x / imageWidth;
-    float heightScale = (float)maxGalleryImageDim.x / imageHeight;
+    float heightScale = (float)maxGalleryImageDim.y / imageHeight;
 
     galleryImageScale = std::min(widthScale, heightScale);
 

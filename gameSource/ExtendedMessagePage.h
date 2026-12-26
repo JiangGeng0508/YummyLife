@@ -1,39 +1,32 @@
+#ifndef EXTENDED_MESSAGE_PAGE_INCLUDED
+#define EXTENDED_MESSAGE_PAGE_INCLUDED
+
 #include "GamePage.h"
-
-
-
+#include "TextButton.h"
 #include "minorGems/ui/event/ActionListener.h"
 
-
-#include "TextButton.h"
+#include <string>
+#include <vector>
 
 
 class ExtendedMessagePage : public GamePage, public ActionListener {
-        
     public:
         ExtendedMessagePage();
-        ~ExtendedMessagePage();
-        
 
         void setMessageKey( const char *inMessageKey );
-        
-        // destroyed by caller
+        // Already translated. The caller retains ownership.
         void setSubMessage( const char *inMessage );
-
         void showMenuButton( char inShow );
 
-        virtual void actionPerformed( GUIComponent *inTarget );
+        void actionPerformed( GUIComponent *inTarget ) override;
+        void keyDown( unsigned char inASCII ) override;
+        void drawUnderComponents( doublePair inViewCenter, double inViewSize ) override;
 
-        virtual void draw( doublePair inViewCenter, 
-                           double inViewSize );
-        
-    protected:
-        
+    private:
         TextButton mOKButton;
-        TextButton mMenuButton; // YummyLife
-
+        TextButton mMenuButton;
         const char *mMessageKey;
-        char *mSubMessage;
-
-
+        std::vector<std::string> mLines;
     };
+
+#endif

@@ -1,10 +1,14 @@
 #include "GamePage.h"
+#include "CursorTipLayout.h"
 
 #include "message.h"
 
 #include "minorGems/game/Font.h"
+#include "minorGems/game/drawUtils.h"
 
 extern Font *mainFont;
+extern Font *smallFont;
+extern double viewHeight;
 
 #include "serialWebRequests.h"
 
@@ -228,6 +232,33 @@ void GamePage::displayTipMessage( const char *message, const char *color, int du
     }
 
 
+static void drawCursorTip( const CursorTip &inTip, doublePair inCenter,
+                           double inViewSize ) {
+    // The desktop game letterboxes menus on ultrawide screens.
+    double width = std::min( inViewSize, viewHeight * 16 / 9 );
+    CursorTipLayout tip( inTip, inCenter, width, viewHeight,
+                         smallFont->getFontHeight(), []( const std::string &s ) {
+                             return smallFont->measureString( s.c_str() );
+                             } );
+    double bottom = tip.top - tip.height;
+    setDrawColor( 0, 0, 0, 0.95 );
+    drawRect( tip.left, bottom, tip.left + tip.width, tip.top );
+    setDrawColor( 1, 0.75, 0.2, 1 );
+    drawRect( tip.left, bottom, tip.left + 2, tip.top );
+
+    doublePair pos = { tip.left + tip.paddingX,
+                       tip.top - tip.paddingY - tip.lineHeight / 2 };
+    double oldScale = smallFont->hetuwGetScaleFactor();
+    smallFont->hetuwSetScaleFactor( oldScale * tip.scale );
+    setDrawColor( 1, 1, 1, 1 );
+    for( const auto &line : tip.lines ) {
+        smallFont->drawString( line.c_str(), pos, alignLeft );
+        pos.y -= tip.lineHeight;
+        }
+    smallFont->hetuwSetScaleFactor( oldScale );
+    }
+
+
 void GamePage::base_draw( doublePair inViewCenter, 
                           double inViewSize ){
 
@@ -366,6 +397,16 @@ void GamePage::base_draw( doublePair inViewCenter,
         }
     
     draw( inViewCenter, inViewSize );
+
+    // Draw once, above page content. Status, network and timed messages
+    // retain their own positions and take priority over control hints.
+    if( !mSkipDrawingSubComponents && !statusDrawn &&
+        mTimedTipMessage == NULL && mTip == NULL ) {
+        CursorTip tip;
+        if( getCursorTip( tip ) ) {
+            drawCursorTip( tip, inViewCenter, inViewSize );
+            }
+        }
     }
 
 

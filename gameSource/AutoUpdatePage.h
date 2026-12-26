@@ -1,6 +1,8 @@
-#include "GamePage.h"
+#ifndef AUTO_UPDATE_PAGE_INCLUDED
+#define AUTO_UPDATE_PAGE_INCLUDED
 
-#include "minorGems/ui/event/ActionListener.h"
+#include "GamePage.h"
+#include "message.h"
 
 
 class AutoUpdatePage : public GamePage {
@@ -10,10 +12,8 @@ class AutoUpdatePage : public GamePage {
         AutoUpdatePage();
         
 
-        virtual void draw( doublePair inViewCenter, 
-                           double inViewSize );
-        
-        virtual void step();
+        void draw( doublePair inViewCenter, double inViewSize ) override;
+        void step() override;
         
 
         // defaults to false
@@ -28,6 +28,9 @@ class AutoUpdatePage : public GamePage {
         
         char mUseAHAPMessaging;
         char mAutoRelaunch;
+        MenuMessage mLabel;
         
     };
+
+#endif
 

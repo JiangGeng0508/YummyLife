@@ -226,6 +226,7 @@ void DropDownSet::close() {
     if( mOpen ) {
         mOpen = false;
         mHighlightRow = -1;
+        mPressedRow = noPress;
         setHogMouseEvents( false );
         }
     }
@@ -248,11 +249,8 @@ void DropDownSet::choose( int inIndex ) {
 
 void DropDownSet::clearState() {
     mHeaderHover = false;
-
-    // base_clearState has already cleared our parent's hog pointer
-    // if it was part of this clear, so just reset our own state
-    mOpen = false;
-    mHighlightRow = -1;
+    // GamePage can clear just its children without clearing its own capture.
+    close();
     }
 
 
@@ -316,16 +314,23 @@ void DropDownSet::pointerDown( float inX, float inY ) {
         return;
         }
 
-    // open:  we are hogging events, so every click arrives here
-    if( row >= 0 ) {
-        if( ! mIsHeader[row] ) {
-            choose( row );
-            }
-        // clicking a section label does nothing, list stays open
+    // Keep capture until release. Text fields behind the list focus on up.
+    mPressedRow = row;
+    }
+
+
+void DropDownSet::pointerUp( float inX, float inY ) {
+    if( !mOpen || mPressedRow == noPress ) {
+        // Includes the release of the initial click that opened the list.
+        return;
         }
-    else {
-        // box again, or click outside
+    int pressed = mPressedRow;
+    mPressedRow = noPress;
+    if( pressed < 0 ) {
         close();
+        }
+    else if( pressed == getRowAt( inX, inY ) && !mIsHeader[pressed] ) {
+        choose( pressed );
         }
     }
 

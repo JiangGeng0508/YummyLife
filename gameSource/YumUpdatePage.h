@@ -6,6 +6,8 @@
 
 #include "GamePage.h"
 #include "TextButton.h"
+#include "message.h"
+#include "yummyLife.h"
 
 #include "minorGems/game/Font.h"
 #include "minorGems/ui/event/ActionListener.h"
@@ -69,7 +71,10 @@ class YumUpdatePage : public GamePage, public ActionListener {
         double mNotesHeight;
         double mScroll;             // how far down the notes we are
 
+        std::string mVersions;
         std::string mCannotUpdateReason;
+        MenuMessage mNotice{ 1120, 60 };
+        YummyLife::Updater::State mState = YummyLife::Updater::IDLE;
         int mRelaunchCountdown;     // frames left before restarting
 
         TextButton mBackButton;
@@ -83,12 +88,15 @@ class YumUpdatePage : public GamePage, public ActionListener {
         void addGap( double inHeight, bool inRule );
 
         void scrollBy( double inAmount );
-        double maxScroll();
+        double notesBottom() const;
+        double maxScroll() const;
 
+        bool mDraggingNotes = false;
         float mLastDragY = 0;     // phones scroll the notes by dragging
 
-        bool isBusy();
-        void updateButtons();
+        bool isBusy() const;
+        void updateStatus( bool inForce = false );
+        void drawProgress();
 
         static YumUpdatePage *sActivePage;
     };

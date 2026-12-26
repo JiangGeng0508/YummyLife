@@ -66,20 +66,11 @@ void SpriteToggleButton::setMouseOverTipB( const char *inTipMessageB ) {
 
 
 void SpriteToggleButton::pointerUp( float inX, float inY ) {
-    if( isInside( inX, inY ) ) {
-        if( mPressStartedHere ) {
-            setToggled( ! mToggled );
-            }
-        
-        // let superclass fire event
-        Button::pointerUp( inX, inY );
-
-        // but keep tool tip displayed because it has changed 
-        // (override superclass)
-        setToolTip( mMouseOverTip );
-
+    if( mPressStartedHere && isInside( inX, inY ) ) {
+        setToggled( ! mToggled );
         }
-
+    // Release outside cancels the press, too.
+    Button::pointerUp( inX, inY );
     }        
 
 

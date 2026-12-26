@@ -8,8 +8,10 @@ class LoadingPage : public GamePage {
     public:
         
 
-        LoadingPage() 
-                : mShowProgress( true ) {
+        LoadingPage()
+                : mPhaseName( "" ),
+                  mProgress( 0 ),
+                  mShowProgress( true ) {
             }
         
 

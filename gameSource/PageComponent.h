@@ -8,6 +8,14 @@
 
 #include "minorGems/game/doublePair.h"
 
+// The pointer's x and the hovered control's vertical bounds. Text is
+// borrowed from the control for the duration of the current draw.
+struct CursorTip {
+    const char *text;
+    double x, top, bottom;
+    bool preferAbove = false;
+    };
+
 
 class PageComponent : public GUIComponent {
     public:
@@ -87,6 +95,9 @@ class PageComponent : public GUIComponent {
         void addComponent( PageComponent *inComponent );
         
         void removeComponent( PageComponent *inComponent );
+
+        // Returns local coordinates, even when the control is nested.
+        virtual bool getCursorTip( CursorTip &outTip );
 
         
         // default implementations pass tool tip up to parent

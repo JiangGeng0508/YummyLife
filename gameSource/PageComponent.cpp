@@ -25,6 +25,27 @@ void PageComponent::setParent( PageComponent *inParent ) {
     }
 
 
+bool PageComponent::getCursorTip( CursorTip &outTip ) {
+    if( mIgnoreEvents ) return false;
+
+    // Match event routing, looking at the topmost child first. An open
+    // dropdown, for example, owns the pointer until it closes.
+    for( int i = mComponents.size() - 1; i >= 0; --i ) {
+        PageComponent *child = *mComponents.getElement( i );
+        if( mMouseEventHog != NULL && child != mMouseEventHog ) continue;
+        if( !child->isVisible() || !child->isActive() ) continue;
+
+        if( child->getCursorTip( outTip ) ) {
+            outTip.x += child->mX;
+            outTip.top += child->mY;
+            outTip.bottom += child->mY;
+            return true;
+            }
+        }
+    return false;
+    }
+
+
 
 void PageComponent::setToolTip( const char *inTip ) {
     if( mParent != NULL ) {

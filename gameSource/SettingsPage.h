@@ -33,7 +33,20 @@ class SettingsPage : public GamePage, public ActionListener {
         virtual void makeNotActive();
 
     protected:
-        
+
+        void setSignal( const char *inSignal ) override;
+        void pointerDown( float inX, float inY ) override;
+        void keyDown( unsigned char inASCII ) override;
+
+        enum Section {
+            displaySection, soundSection, controlsSection, serverSection,
+            accountSection, numSections
+            };
+        Section mSection;
+        TextButton mSectionButtons[numSections];
+        void updatePage();
+        void updateCacheButton();
+
         int mOldFullscreenSetting;
         int mOldBorderlessSetting;
         
@@ -98,8 +111,7 @@ class SettingsPage : public GamePage, public ActionListener {
         void addServerChoice( const char *inAddress, int inPort );
         void buildServerDropDown();
 
-        // selects the drop-down item matching the address and port
-        // fields, or nothing if none match
+        // Only mark a preset while a custom server is enabled.
         void syncServerDropDown();
         
 

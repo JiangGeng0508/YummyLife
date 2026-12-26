@@ -174,6 +174,9 @@ void TextField::setCursorHidden( char inHidden ) {
 
 void TextField::setText( const char *inText ) {
     delete [] mText;
+    // The old cursor map is invalid until the new text is drawn.
+    delete [] mDrawnText;
+    mDrawnText = NULL;
     
     mSelectionStart = -1;
     mSelectionEnd = -1;
@@ -632,10 +635,8 @@ void TextField::pointerUp( float inX, float inY ) {
         focusFromTap = false;
 #endif
 
-        if( wasHidden ) {
-            // don't adjust cursor from where it was
-            }
-        else {
+        // A newly shown field may receive a tap before its first draw.
+        if( !wasHidden && mDrawnText != NULL ) {
             
             int bestCursorDrawPosition = mCursorDrawPosition;
             double bestDistance = mWide * 2;
@@ -830,6 +831,12 @@ void TextField::setIgnoreMouse( char inIgnore ) {
 double TextField::getRightEdgeX() {
     
     return mX + mWide / 2;
+    }
+
+
+void TextField::setWidth( double inWide ) {
+    mWide = inWide;
+    mDrawnTextX = -mWide / 2 + mBorderWide;
     }
 
 

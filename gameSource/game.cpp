@@ -1711,14 +1711,19 @@ static void startConnecting() {
 
 
 void showDiedPage() {
+    existingAccountPage->setStatus( NULL, false );
     userReconnect = false;
-    
-    // YummyLife: keep the world we just died in visible behind the message
-    int dsop = HetuwMod::iDeathScreenOpacity;
-    if(dsop > 0 && dsop < 100) {
-        backgroundGamePageDim = (HetuwMod::iDeathScreenOpacity / 100.0);
+
+    // Use the same frozen world and camera for both paths, even when
+    // automatic /DIE skips the message and the poll.
+    int opacity = HetuwMod::iDeathScreenOpacity;
+    if( opacity > 0 && opacity < 100 ) {
+        backgroundGamePageDim = opacity / 100.0;
         setBackgroundGamePage( livingLifePage );
-    }
+        }
+    else {
+        backgroundGamePage = NULL;
+        }
 
     lastScreenViewCenter.x = 0;
     lastScreenViewCenter.y = 0;
@@ -1726,23 +1731,21 @@ void showDiedPage() {
     setViewCenterPosition( lastScreenViewCenter.x, 
                            lastScreenViewCenter.y );
     
+    if( livingLifePage->yumSkipDeathMessage() ) {
+        currentGamePage = rebirthChoicePage;
+        currentGamePage->base_makeActive( true );
+        return;
+        }
+
     currentGamePage = extendedMessagePage;
     
     extendedMessagePage->setMessageKey( "youDied" );
     extendedMessagePage->showMenuButton( false );
     
     char *reason = livingLifePage->getDeathReason();
-    
-    if( reason == NULL ) {
-        extendedMessagePage->setSubMessage( "" );
-        }
-    else {
-        extendedMessagePage->setSubMessage( reason );
-        
-        delete [] reason;
-        }
-    
-    
+    extendedMessagePage->setSubMessage( reason );
+    delete [] reason;
+
     currentGamePage->base_makeActive( true );
     }
 
@@ -3120,21 +3123,7 @@ currentGamePage->base_makeActive( true );
                 currentGamePage->base_makeActive( true );
                 }
             else if( livingLifePage->checkSignal( "died" ) ) {
-                existingAccountPage->setStatus( NULL, false );
-                if (livingLifePage->yumSkipDeathMessage()) {
-                    // YummyLife: keep the world visible behind the choices.
-                    setBackgroundGamePage( livingLifePage );
-                    lastScreenViewCenter.x = 0;
-                    lastScreenViewCenter.y = 0;
-                    setViewCenterPosition( lastScreenViewCenter.x, 
-                                           lastScreenViewCenter.y );
-                    
-                    currentGamePage = rebirthChoicePage;
-                    currentGamePage->base_makeActive( true );
-                    }
-                else {
-                    showDiedPage();
-                    }
+                showDiedPage();
                 }
             else if( livingLifePage->checkSignal( "disconnect" ) ) {
                 showReconnectPage();
@@ -3258,6 +3247,10 @@ currentGamePage->base_makeActive( true );
                 // heck, allow twins in tutorial too, for now, it's funny
                 startConnecting();
                 }
+            else if( rebirthChoicePage->checkSignal( "settings" ) ) {
+                currentGamePage = settingsPage;
+                currentGamePage->base_makeActive( true );
+                }
             else if( rebirthChoicePage->checkSignal( "review" ) ) {
                 currentGamePage = reviewPage;
                 currentGamePage->base_makeActive( true );
@@ -3336,15 +3329,17 @@ static void drawLoadingOverlay() {
     if( currentGamePage == livingLifePage && livingLifePage != NULL ) {
         int loginState = livingLifePage->getLoginState();
 
-        const char *status = "Connecting...";
+        const char *status =
+            translateWithDefault( "loadingConnecting", "CONNECTING..." );
         if( loginState == 1 ) {
-            status = "Logging in...";
+            status = translateWithDefault( "loadingLoggingIn", "LOGGING IN..." );
             }
         else if( loginState == 2 ) {
-            status = "Logged in - still loading resources";
+            status = translateWithDefault(
+                "loadingLoggedInLoading", "LOGGED IN - LOADING RESOURCES" );
             }
         if( loadingFinished ) {
-            status = "Logged in";
+            status = translateWithDefault( "loadingLoggedIn", "LOGGED IN" );
             }
 
         doublePair barPos = { lastScreenViewCenter.x,
@@ -3353,8 +3348,10 @@ static void drawLoadingOverlay() {
         loadingPage->drawBar( barPos, 200, 20, true, fade );
 
         doublePair textPos = { barPos.x, barPos.y + 56 };
-        setDrawColor( 1, 1, 1, fade );
-        smallFont->drawString( status, textPos, alignCenter );
+        if( smallFont != NULL ) {
+            setDrawColor( 1, 1, 1, fade );
+            smallFont->drawString( status, textPos, alignCenter );
+            }
         setDrawColor( 1, 1, 1, 1 );
         }
     else {

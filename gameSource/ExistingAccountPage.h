@@ -49,8 +49,8 @@ class ExistingAccountPage : public GamePage, public ActionListener {
         // for arrow keys (switch fields)
         virtual void specialKeyDown( int inKeyCode );
         
-        virtual void draw( doublePair inViewCenter, 
-                           double inViewSize );
+        void drawUnderComponents( doublePair inViewCenter,
+                                  double inViewSize ) override;
 
 
     protected:
@@ -58,15 +58,15 @@ class ExistingAccountPage : public GamePage, public ActionListener {
         TextField mEmailField;
         TextField mKeyField;
 
-        TextField *mFields[2];
-
         TextButton mAtSignButton;
 
         KeyEquivalentTextButton mPasteButton;
         KeyEquivalentTextButton mPasteEmailButton;
 
         TextButton mDisableCustomServerButton;
-        
+
+        TextButton mNextButton;
+        TextButton mBackButton;
         TextButton mLoginButton;
         TextButton mFriendsButton;
         TextButton mGenesButton;
@@ -133,7 +133,7 @@ class ExistingAccountPage : public GamePage, public ActionListener {
 
         char showChangeAccountWindow = false;
         char showEditAccountWindow = false;
-        int editAccountIndex; // -1 to add new account
+        int editAccountIndex = -1; // -1 to add new account
 
         int selectedAccountIndex = -1;
         int hoveredAccountIndex = -1;
@@ -141,14 +141,24 @@ class ExistingAccountPage : public GamePage, public ActionListener {
         char inSaveAccountProcess = false; // Are we currently trying to save an account?
         double accountSaveStartTime = 0.0; // For request timeout
 
-        char shouldAcntPasteButtonBeVisable;
-        char shouldSharedAccountOptionsBeVisable;
-        char shouldOwnerSharedAccountOptionsBeVisable;
         char confirmDeleteAccount = false;
 
-        char mHideAccount;
+        bool mPlayPane = false;
+        bool mSteamAccount = false;
+        bool mHideAccount = true;
+        bool mCanStart = false;
+        bool mLineageAvailable = false;
+        bool mShowLocalStats = false;
+        bool mOfferDisableServer = false;
 
-        void hideLeftScreenItems(bool hide);
+        void showPlayPane( bool inPlay );
+        void updateMenu();
+        void layoutRightPane();
+        void updateFieldButtons();
+        void updateLifeButtons();
+        void drawAccountWindow();
+        void measureFPS();
+        void setSignal( const char *inSignal ) override;
         void setChangeAccountWindow(bool open, int hoveredAccountIndexOverride = -1);
         void setEditAccountWindow(bool open, int accountIndex = -1); // -1 to add new account
 
@@ -157,10 +167,9 @@ class ExistingAccountPage : public GamePage, public ActionListener {
         void onAccountDeleteStarted();
 
         void selectAccountAtIndex(int index);
-        void updateCenterInfoStates();
         void deleteOwnedSharedAccount();
 
-        void switchFields();
+        void switchFields( bool inReverse = false );
 
         void updateTholSpawnMode();
         void saveTholSpawnFields();
